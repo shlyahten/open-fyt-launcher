@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Точная геометрия 2000x1200 (px), см. ANALYSIS.md §2.2.
+         В этой прошивке приложения рендерятся в mdpi-compat (1dp = 1px), поэтому используем px. -->
+    <dimen name="hotseat_width">214px</dimen>
+    <dimen name="music_left">272px</dimen>
+    <dimen name="music_top">132px</dimen>
+    <dimen name="music_width">504px</dimen>
+    <dimen name="music_height">632px</dimen>
+    <dimen name="pip_left">822px</dimen>
+    <dimen name="pip_top">130px</dimen>
+    <dimen name="pip_width">1144px</dimen>
+    <dimen name="pip_height">636px</dimen>
+    <dimen name="bottom_top">808px</dimen>
+    <dimen name="apps_left">272px</dimen>
+    <dimen name="apps_width">961px</dimen>
+    <dimen name="bottom_height">342px</dimen>
+    <dimen name="radio_left">1282px</dimen>
+    <dimen name="radio_width">685px</dimen>
+    <dimen name="clock_top">120px</dimen>
+    <dimen name="signal_top">202px</dimen>
+    <dimen name="btn_apps_top">328px</dimen>
+    <dimen name="btn_settings_top">542px</dimen>
+    <dimen name="btn_pip_top">756px</dimen>
+    <dimen name="btn_navi_top">1104px</dimen>
+    <dimen name="btn_size">214px</dimen>
+    <dimen name="btn_navi_height">96px</dimen>
+    <dimen name="topbar_left">1150px</dimen>
+    <dimen name="topbar_width">850px</dimen>
+    <dimen name="topbar_height">100px</dimen>
+    <dimen name="icon_size">162px</dimen>
+    <dimen name="dock_item_width">190px</dimen>
+    <dimen name="media_btn">136px</dimen>
+    <dimen name="card_radius">24px</dimen>
+</resources>

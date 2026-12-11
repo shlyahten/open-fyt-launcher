@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_deep">#0E2A20</color>
+    <color name="bg_mid">#123B33</color>
+    <color name="bg_far">#1C3B4A</color>
+    <color name="panel">#33101820</color>
+    <color name="panel_dark">#55121F1A</color>
+    <color name="text_primary">#FFFFFFFF</color>
+    <color name="text_secondary">#B3FFFFFF</color>
+    <color name="accent">#FF6BE3C7</color>
+    <color name="accent2">#FF38A3C9</color>
+    <color name="music_a">#5E3D8F</color>
+    <color name="music_b">#2D7FA6</color>
+    <color name="radio_a">#C56A2D</color>
+    <color name="radio_b">#7A2E8F</color>
+    <color name="stroke_soft">#33FFFFFF</color>
+</resources>

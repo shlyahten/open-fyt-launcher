@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Launcher9</string>
+    <string name="apps">Приложения</string>
+    <string name="radio">Радио</string>
+    <string name="pip_idle">PiP не запущен</string>
+    <string name="pip_hint">нажмите, чтобы открыть</string>
+    <string name="settings">Настройки</string>
+    <string name="navi">Навигация</string>
+    <string name="apps_button">Приложения</string>
+    <string name="pip_button">PIP</string>
+    <string name="freq_placeholder">—</string>
+    <string name="fm">FM</string>
+    <string name="play">Играть</string>
+    <string name="pause">Пауза</string>
+    <string name="next">Следующий</string>
+    <string name="prev">Предыдущий</string>
+</resources>
