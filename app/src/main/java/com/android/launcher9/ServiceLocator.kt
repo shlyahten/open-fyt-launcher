@@ -12,7 +12,10 @@ object ServiceLocator {
 
     val pip: MpipController by lazy { MpipController(appContext) }
     val radio: RadioController by lazy { RadioController(appContext) }
+    val bt: BtController by lazy { BtController(appContext) }
     val icons: IconCache by lazy { IconCache(appContext) }
+    val sound: SoundController by lazy { SoundController(appContext) }
+    val source: SourceController by lazy { SourceController(appContext) }
 
     fun init(context: Context) {
         appContext = context.applicationContext

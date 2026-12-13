@@ -23,12 +23,12 @@ class MpipController(private val context: Context) {
         const val DEFAULT_PIP_PACKAGE = "ru.yandex.yandexnavi"
         const val DEFAULT_RECT = "822 130 1966 766"
 
-        /** Кандидаты для переключения источника PiP (nextpip). */
+        /** Реальный цикл nextpip на ГУ: carkit → navi → TeyesVision → rearcamera. */
         private val CANDIDATES = listOf(
+            "com.teyes.carkit",
             "ru.yandex.yandexnavi",
             "com.teyes.TeyesVision",
-            "com.syu.dvr",
-            "com.syu.car"
+            "com.syu.rearcamera"
         )
     }
 
@@ -43,7 +43,8 @@ class MpipController(private val context: Context) {
         if (getProperty(PROP_PIP_PACKAGE, "").isEmpty()) {
             setProperty(PROP_PIP_PACKAGE, DEFAULT_PIP_PACKAGE)
         }
-        // В оригинале rect выставляется под плейсхолдер iv_pip_temp [822,132][1964,764].
+        // В оригинале rect выставляется под плейсхолдер iv_pip_temp [822,130][1966,766]
+        // (совпадает с dimens: pip_left/pip_top/pip_width/pip_height).
         if (getProperty(PROP_PIP_RECT, "").isEmpty()) {
             setProperty(PROP_PIP_RECT, DEFAULT_RECT)
         }
@@ -60,6 +61,16 @@ class MpipController(private val context: Context) {
 
     /** Запуск в MPIP-стек: intent + extra force_pip=true. */
     fun startPip(): Boolean = start(forcePip = true)
+
+    /**
+     * Выбор источника PiP из меню (ll_menu_pip): запомнить пакет в
+     * persist.launcher.packagename и запустить с force_pip=true.
+     * Система сама направит activity в стек WINDOWING_MODE_MPIP (mode=6).
+     */
+    fun startPipPackage(pkg: String): Boolean {
+        setPipPackage(pkg)
+        return start(forcePip = true)
+    }
 
     /** Полноэкранный режим: тот же intent без force_pip (moveMpipToFullScreen). */
     fun startFullscreen(): Boolean = start(forcePip = false)
@@ -84,43 +95,85 @@ class MpipController(private val context: Context) {
         }
     }
 
-    /** Скрыть/показать MPIP-стек (ActivityManager.setPinnedStackVisible). */
+    /**
+     * Скрыть/показать MPIP-стек. В services.jar ГУ есть `setPinnedStackVisible`
+     * и FYT-методы `setMpipVisible`/`getMpipVisible`; какой из них доступен из
+     * ActivityManager на этой прошивке — проверяем по очереди.
+     */
     fun setStackVisible(visible: Boolean): Boolean {
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
-        try {
-            val method = ActivityManager::class.java
-                .getMethod("setPinnedStackVisible", Boolean::class.javaPrimitiveType)
-            method.invoke(am, visible)
-            return true
-        } catch (t: Throwable) {
-            Log.w(TAG, "setPinnedStackVisible unavailable, trying binder", t)
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        if (am != null) {
+            for (name in listOf("setPinnedStackVisible", "setMpipVisible")) {
+                val ok = runCatching {
+                    ActivityManager::class.java
+                        .getMethod(name, Boolean::class.javaPrimitiveType)
+                        .invoke(am, visible)
+                    true
+                }.getOrDefault(false)
+                if (ok) {
+                    Log.d(TAG, "$name($visible) ok")
+                    return true
+                }
+            }
         }
-        return try {
-            val service = ActivityManager::class.java.getMethod("getService").invoke(null)
-                ?: return false
-            val iface = Class.forName("android.app.IActivityManager")
-            iface.getMethod("setPipVisibility", Boolean::class.javaPrimitiveType)
-                .invoke(service, visible)
-            true
-        } catch (t: Throwable) {
-            Log.e(TAG, "setPipVisibility failed", t)
-            false
+        val service = runCatching {
+            ActivityManager::class.java.getMethod("getService").invoke(null)
+        }.getOrNull()
+        val iface = runCatching { Class.forName("android.app.IActivityManager") }.getOrNull()
+        if (service != null && iface != null) {
+            for (name in listOf("setPinnedStackVisible", "setMpipVisible", "setPipVisibility")) {
+                val ok = runCatching {
+                    iface.getMethod(name, Boolean::class.javaPrimitiveType)
+                        .invoke(service, visible)
+                    true
+                }.getOrDefault(false)
+                if (ok) {
+                    Log.d(TAG, "binder $name($visible) ok")
+                    return true
+                }
+            }
         }
+        Log.w(TAG, "setStackVisible($visible): no supported method")
+        return false
     }
 
     fun isStackVisible(): Boolean {
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
-        return try {
-            val method = ActivityManager::class.java.getMethod("getPinnedStackVisible")
-            method.invoke(am) as? Boolean ?: false
-        } catch (t: Throwable) {
-            false
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        if (am != null) {
+            for (name in listOf("getPinnedStackVisible", "getMpipVisible")) {
+                val value = runCatching {
+                    ActivityManager::class.java.getMethod(name).invoke(am) as? Boolean
+                }.getOrNull()
+                if (value != null) return value
+            }
         }
+        // Binder fallback: FYT patch объявляет getMpipVisible в IActivityManager.
+        val service = runCatching {
+            ActivityManager::class.java.getMethod("getService").invoke(null)
+        }.getOrNull()
+        val iface = runCatching { Class.forName("android.app.IActivityManager") }.getOrNull()
+        if (service != null && iface != null) {
+            for (name in listOf("getMpipVisible", "getPinnedStackVisible")) {
+                val value = runCatching {
+                    iface.getMethod(name).invoke(service) as? Boolean
+                }.getOrNull()
+                if (value != null) {
+                    Log.d(TAG, "binder $name() = $value")
+                    return value
+                }
+            }
+        }
+        return false
     }
+
+    /** Показать стек, если он был скрыт (слот PIP / возврат на HOME). */
+    fun showStack(): Boolean = setStackVisible(true)
 
     /** Переключение источника PiP по цепочке кандидатов (аналог nextpip). */
     fun nextPip(): String? {
-        val installed = CANDIDATES.filter { isInstalled(it) }
+        val candidates = PipSlots.orderedPackages(context)
+            .ifEmpty { CANDIDATES }
+        val installed = candidates.filter { isInstalled(it) }
         if (installed.isEmpty()) return null
         val current = pipPackage()
         val index = installed.indexOf(current).takeIf { it >= 0 } ?: -1

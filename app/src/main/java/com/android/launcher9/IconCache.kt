@@ -32,8 +32,16 @@ class IconCache(private val context: Context) {
             return@withContext null
         }
         val bitmap = drawable.toBitmap()
-        val scaled = if (bitmap.width > sizePx || bitmap.height > sizePx) {
-            Bitmap.createScaledBitmap(bitmap, sizePx, sizePx, true)
+        val maxSide = maxOf(bitmap.width, bitmap.height)
+        val scaled = if (maxSide > sizePx && maxSide > 0) {
+            // Пропорциональный даунскейл: иконка не должна «квадратиться».
+            val scale = sizePx.toFloat() / maxSide
+            Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * scale).toInt().coerceAtLeast(1),
+                (bitmap.height * scale).toInt().coerceAtLeast(1),
+                true
+            )
         } else {
             bitmap
         }

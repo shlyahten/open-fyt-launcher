@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Точная геометрия 2000x1200 (px), см. ANALYSIS.md §2.2.
-         В этой прошивке приложения рендерятся в mdpi-compat (1dp = 1px), поэтому используем px. -->
+         В этой прошивке приложения рендерятся в mdpi-compat (1dp = 1px), поэтому используем px.
+         Эти значения НЕ менять: к ним привязан MPIP-стек и оверлеи FYT. -->
     <dimen name="hotseat_width">214px</dimen>
     <dimen name="music_left">272px</dimen>
     <dimen name="music_top">132px</dimen>
@@ -29,7 +30,26 @@
     <dimen name="topbar_width">850px</dimen>
     <dimen name="topbar_height">100px</dimen>
     <dimen name="icon_size">162px</dimen>
-    <dimen name="dock_item_width">190px</dimen>
+    <dimen name="dock_item_width">180px</dimen>
     <dimen name="media_btn">136px</dimen>
     <dimen name="card_radius">24px</dimen>
+
+    <!-- Material 3 tokens (геометрию зон не затрагивают). -->
+    <dimen name="corner_card">24px</dimen>
+    <dimen name="corner_button">20px</dimen>
+    <dimen name="corner_chip">16px</dimen>
+    <dimen name="stroke_width">1px</dimen>
+    <dimen name="touch_min">96px</dimen>
+    <dimen name="icon_24">24px</dimen>
+    <dimen name="icon_32">32px</dimen>
+    <dimen name="space_8">8px</dimen>
+    <dimen name="space_16">16px</dimen>
+    <dimen name="space_24">24px</dimen>
+    <dimen name="space_32">32px</dimen>
+    <dimen name="text_display">54px</dimen>
+    <dimen name="text_headline">40px</dimen>
+    <dimen name="text_title">30px</dimen>
+    <dimen name="text_body">24px</dimen>
+    <dimen name="text_label">20px</dimen>
+    <dimen name="text_caption">18px</dimen>
 </resources>

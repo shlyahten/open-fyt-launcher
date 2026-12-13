@@ -1,39 +1,49 @@
-# Правила и конфигурация среды разработки Android (Raspberry Pi CM4 / Teyes UIS7862A)
+# Правила и конфигурация среды разработки Android (Windows-хост / Teyes UIS7862A)
 
 ## 1. Архитектура и расположение файлов
-- **Хост сборки:** Raspberry Pi CM4 (`aarch64` / ARM64), Debian 13, OpenJDK 21.
-- **Локальный SDK:** `/home/pi/android-sdk` (остается на локальном диске CM4).
-- **Рабочая директория и кэш:** Все исходники, папки `build` и кэш Gradle находятся на Samba-шаре `/mnt/hdd/android-projects/`.
-- **Ограничение локального диска:** На системном разделе `/` мало свободного места (~3.6 ГБ). Категорически запрещено хранить проекты или кэш Gradle в `/home/pi/`.
+- **Хост сборки:** локальная Windows-машина (Windows 11 Pro, AMD Ryzen 7 5700X 8C/16T, 32 ГБ RAM). `clean assembleDebug` ~25 с, инкрементальная ~7 с; дополнительно доступны локальные виртуальные устройства.
+- **Рабочая копия (источник истины):** `D:\Development\Android\Launcher\android-projects\my-android-app`.
+- **Android SDK:** `C:\Users\Admin\AppData\Local\Android\Sdk` (`platforms/android-29`, `build-tools/34.0.0`, `platform-tools`, `emulator`); в `local.properties` → `sdk.dir=C\:\\Users\\Admin\\AppData\\Local\\Android\\Sdk`.
+- **JDK:** `D:\Development\Android\Launcher\tools\jdk-21` (Temurin 21.0.13.1). В `PATH` лежит JDK 26 — для Gradle всегда задавать `JAVA_HOME` явно.
+- **Кэш Gradle:** `D:\Development\Android\Launcher\android-projects\.gradle-cache` (через `GRADLE_USER_HOME`).
+- **CM4 `192.168.2.114` и шара `\\192.168.2.114\HDD\android-projects`:** архив/бэкап и сервер WireGuard. ARM-сборка (`/home/pi/android-sdk`, `aapt2FromMavenOverride`, wrapper `aidl`, `bash gradlew`) — устаревший путь, не использовать; из UNC-каталога `gradlew.bat` вообще не запускается.
 - **Целевое устройство (ГУ Teyes):** `ums512_1h10_Natv` (UIS7862A, `arm64-v8a`), Android 10 (SDK 29), экран `2000×1200`, root (Magisk 30.7), ADB через WireGuard `10.8.0.3:5555`.
 
-## 2. Критические правила запуска сборки (Gradle)
-1. **Переменная кэша:** Всегда убеждайся, что используется кэш на сетевом диске:
-   `GRADLE_USER_HOME=/mnt/hdd/android-projects/.gradle-cache`
-2. **Способ вызова:** Samba-шара может не поддерживать атрибут исполняемости (`+x`). Запускай сборку только через `bash` с явным указанием флага `--no-daemon`:
-   ```bash
-   GRADLE_USER_HOME=/mnt/hdd/android-projects/.gradle-cache bash gradlew assembleDebug --no-daemon
+## 2. Критические правила запуска сборки (Gradle, Windows)
+1. **Каталог:** сборка только из `D:\Development\Android\Launcher\android-projects\my-android-app` (локальный диск, не UNC-шара).
+2. **Окружение и запуск (PowerShell):**
+   ```powershell
+   $env:GRADLE_USER_HOME = 'D:\Development\Android\Launcher\android-projects\.gradle-cache'
+   $env:JAVA_HOME        = 'D:\Development\Android\Launcher\tools\jdk-21'
+   .\gradlew.bat assembleDebug --no-daemon
    ```
-3. **Переопределение AAPT2:** Официальный `aapt2` из Google Maven скомпилирован под `x86_64` и вызывает `Exec format error` на ARM64. В `gradle.properties` обязательно должна присутствовать строка:
-   `android.aapt2FromMavenOverride=/home/pi/android-sdk/build-tools/29.0.3/aapt2`
-4. **Обёртка AIDL (ARM64):** AGP `8.5.2` (Gradle `8.7`, Kotlin `2.0.20`) требует `build-tools/34.0.0`, чей бинарник `aidl` собран под `x86_64`. На хосте `/home/pi/android-sdk/build-tools/34.0.0/aidl` заменён wrapper-скриптом на ARM64 `/home/pi/android-sdk/build-tools/29.0.3/aidl` (оригинал сохранён как `aidl.x86_64`). Не перезаписывать его `x86_64`-бинарем.
-5. **Ограничение ОЗУ хоста:** На плате доступно 3.7 ГБ ОЗУ + 2 ГБ Swap. Всегда используй `org.gradle.daemon=false`, `-Xmx2048m` и `kotlin.compiler.execution.strategy=in-process` в `gradle.properties`.
+3. **Хост x86_64:** `android.aapt2FromMavenOverride`, wrapper-скрипт `aidl`, `bash gradlew` и лимит `-Xmx2048m` больше не нужны — официальные `aapt2`/`aidl` из `build-tools` работают нативно.
+4. **Версии:** Gradle `8.7`, AGP `8.5.2`, Kotlin `2.0.20`, `buildToolsVersion = "34.0.0"` (в локальном SDK нет `29.0.3`).
+5. **`gradle.properties`:** `org.gradle.daemon=false`, `org.gradle.parallel=false`, `org.gradle.jvmargs=-Xmx4096m`, `kotlin.compiler.execution.strategy=in-process`.
+6. **Ключ подписи:** абсолютный Windows-путь `D:/Development/Android/Launcher/android-projects/tools/aosp-keys/platform.p12`; при переносе проекта путь правится вместе с `local.properties`.
+7. **Эмулятор:** `emulator -avd Teyes_UIS7862A_API29` (`emulator-5554`, API 29 `x86_64`, `2000×1200@160`). После установки обязателен `set-home-activity com.android.launcher9/.LauncherActivity` — в системе уже есть `com.android.launcher3`.
 
-## 3. Ограничения SDK и зависимостей (Android 10 / API 29)
-- **Целевая платформа:** `compileSdk = 29`, `targetSdk = 29`, `minSdk = 24`.
-- **UI-стек:** Классический Android Views (XML) + ViewBinding, без Jetpack Compose, Dagger/Hilt.
-- **Совместимость библиотек:** Современные версии библиотек AndroidX (`appcompat:1.6+`, `core-ktx:1.13+`, `material:1.11+`) требуют `compileSdk 33/34+` и ломают сборку под API 29. Используй только версии, совместимые с SDK 29 (текущие: `appcompat:1.3.1`, `constraintlayout:2.0.4`, `kotlinx-coroutines-android:1.6.1`).
+## 3. Ограничения SDK и зависимостей (Teyes ГУ — Android 10 / API 29)
+- **Целевая платформа:** `compileSdk = 36`, `targetSdk = 34`, `minSdk = 24`. На устройстве с API 29 рантайм ведёт себя как API 29 (`min(device_sdk, targetSdk)`).
+- **UI-стек:** Классический Android Views (XML) + ViewBinding + Material 3 (Views), без Jetpack Compose, Dagger/Hilt.
+- **Совместимость библиотек:** Актуальные стабильные версии AndroidX требуют `compileSdk 33/34+` и работают с `compileSdk 34` (текущие: `appcompat:1.7.0`, `constraintlayout:2.1.4`, `recyclerview:1.3.2`, `viewpager2:1.1.0`, `core-ktx:1.13.1`, `kotlinx-coroutines-android:1.8.1`, `com.google.android.material:material:1.12.0`).
 - **Лимит ОЗУ на ГУ:** На устройстве острый дефицит свободной RAM (<100 МБ free, активен zram). Целевой PSS лаунчера — **до 40–65 МБ**: обязателен `LruCache` для иконок (8–12 МБ) с даунскейлом битмапов и отсутствие утечек `Context`.
 
 ## 4. Контракты лаунчера и прошивки (Teyes / FYT / LSEC)
 1. **Префикс пакета:** `applicationId` обязан начинаться с `com.android.launcher` (`com.android.launcher9`), иначе `services.jar` (`ActivityStarter.getLaunchStack`) отклонит запуск в стек `WINDOWING_MODE_MPIP` (`mode=6`, `force_pip=true`).
-2. **Системная подпись и UID:** Сборка подписывается эталонным AOSP platform key (`/mnt/hdd/android-projects/tools/aosp-keys/platform.p12`, SHA-256 `C8:A2:E9:BC:…:2A:B8`) с `android:sharedUserId="android.uid.system"` (`uid=1000`) и белым списком `privapp-permissions-com.android.launcher9.xml`.
+2. **Системная подпись и UID:** Сборка подписывается эталонным AOSP platform key (`D:\Development\Android\Launcher\android-projects\tools\aosp-keys\platform.p12`, SHA-256 `C8:A2:E9:BC:…:2A:B8`) с `android:sharedUserId="android.uid.system"` (`uid=1000`) и белым списком `privapp-permissions-com.android.launcher9.xml`.
 3. **Рендеринг `mdpi-compat` (`1dp = 1px`):** Прошивка отдаёт ресурсам приложения `density = 1.0` (`160 dpi`) при физическом экране `2000×1200`. Вёрстку и размеры в XML задавать в **`px`** (по геометрии из `launcher-re/ANALYSIS.md` §2.2), а не в `dp`/`sp`.
 4. **Implicit broadcasts (Android 10):** Прошивочные и голосовые broadcasts (`com.lsec.pipdie`, `com.lsec.tyz.action.voice.launcher.nextpip`, `...fullscreen`) не доставляются в manifest-ресивер. Всегда регистрируй динамический `BroadcastReceiver` в runtime (`LauncherActivity`).
 
 ## 5. Деплой и безопасный откат на ГУ
-1. **Установка и обновление:** Базовый деплой идёт через Magisk-модуль `/mnt/hdd/android-projects/magisk-launcher9.zip` (`/system/priv-app/Launcher9/Launcher9.apk`). После быстрого обновления через `adb install -r` обязательно синхронизируй APK внутри `/data/adb/modules/teyes_launcher9/system/priv-app/Launcher9/Launcher9.apk`, иначе после перезагрузки подтянется старая версия.
+1. **Установка и обновление:** Базовый деплой идёт через Magisk-модуль `D:\Development\Android\Launcher\android-projects\magisk-launcher9.zip` (`/system/priv-app/Launcher9/Launcher9.apk`). После быстрого обновления через `adb install -r` обязательно синхронизируй APK внутри `/data/adb/modules/teyes_launcher9/system/priv-app/Launcher9/Launcher9.apk`, иначе после перезагрузки подтянется старая версия.
 2. **Сброс HOME при обновлении:** После `adb install -r` поверх системного приложения Android сбрасывает домашний экран — обязательно повторно выполняй:
    `adb -s 10.8.0.3:5555 shell cmd package set-home-activity com.android.launcher9/.LauncherActivity`
 3. **Запрет удаления штатного лаунчера и откат:** Категорически запрещено удалять или отключать `com.android.launcher8`. Для мгновенного отката используй:
    `adb -s 10.8.0.3:5555 shell cmd package set-home-activity com.android.launcher8/.Launcher`
+
+## 6. Штатные APK прошивки (не путать с нашим лаунчером)
+- Все оригинальные APK сняты с ГУ и лежат в `launcher-re/apk/`: `launcher8.apk` (штатный HOME, 61 МБ, targetSdk 26), `launcher4.apk`, `launcher6.apk`, `Launcher3.apk` (AOSP Quickstep), `framework-res.apk`; в `apk/syu/` — FYT-приложения и `launcher8_libs/`; в `apk/framework/` — `framework.jar`/`services.jar` ГУ.
+- Все они подписаны тем же AOSP platform key (`c8a2e9bc…92ab8`), что и `tools/aosp-keys/platform.p12`, поэтому ставятся на эмулятор как `uid=1000`.
+- `launcher8/4/6` защищены KiwiVM: код и `lib/` отсутствуют в APK, нативные библиотеки — `armeabi-v7a` из `/oem/app/.../lib/arm/`. **На x86_64-эмуляторе не запускаются** (`UnsatisfiedLinkError: libkadp.so` в `StubApplication.<clinit>`), плюс нужны классы `com.syu.*` из `framework.jar` ГУ. Запускать только на реальном ГУ. Подробности и команды — `..\AGENTS.md` §9.
+- После экспериментов удалять нерабочий пакет (`adb uninstall com.android.launcher8`) и возвращать HOME на `com.android.launcher9/.LauncherActivity`.

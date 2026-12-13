@@ -1,423 +1,710 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/bg_root">
 
-    <!-- ===== Левая панель (hotseat) 0..214px ===== -->
-    <View
-        android:id="@+id/hotseatBg"
-        android:layout_width="@dimen/hotseat_width"
-        android:layout_height="0dp"
-        android:background="@drawable/bg_panel"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
-
-    <TextView
-        android:id="@+id/tvClock"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="42px"
-        android:layout_marginTop="@dimen/clock_top"
-        android:text="00:00"
-        android:textColor="@color/text_primary"
-        android:textSize="34px"
-        android:textStyle="bold"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
-
-    <TextView
-        android:id="@+id/tvSignal"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="63px"
-        android:layout_marginTop="@dimen/signal_top"
-        android:text="4G"
-        android:textColor="@color/text_secondary"
-        android:textSize="26px"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
-
-    <TextView
-        android:id="@+id/btnApps"
-        android:layout_width="@dimen/btn_size"
-        android:layout_height="@dimen/btn_size"
-        android:layout_marginTop="@dimen/btn_apps_top"
-        android:background="@drawable/bg_button_accent"
-        android:gravity="center"
-        android:text="▦"
-        android:textColor="@color/text_primary"
-        android:textSize="52px"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
-
-    <TextView
-        android:id="@+id/btnSettings"
-        android:layout_width="@dimen/btn_size"
-        android:layout_height="@dimen/btn_size"
-        android:layout_marginTop="@dimen/btn_settings_top"
-        android:background="@drawable/bg_button"
-        android:gravity="center"
-        android:text="⚙"
-        android:textColor="@color/text_primary"
-        android:textSize="48px"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
-
-    <TextView
-        android:id="@+id/btnPip"
-        android:layout_width="@dimen/btn_size"
-        android:layout_height="@dimen/btn_size"
-        android:layout_marginTop="@dimen/btn_pip_top"
-        android:background="@drawable/bg_button"
-        android:gravity="center"
-        android:text="@string/pip_button"
-        android:textColor="@color/text_primary"
-        android:textSize="28px"
-        android:textStyle="bold"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
-
-    <TextView
-        android:id="@+id/btnNavi"
-        android:layout_width="@dimen/btn_size"
-        android:layout_height="@dimen/btn_navi_height"
-        android:layout_marginTop="@dimen/btn_navi_top"
-        android:background="@drawable/bg_button_accent"
-        android:gravity="center"
-        android:text="➤"
-        android:textColor="@color/text_primary"
-        android:textSize="44px"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
-
-    <!-- ===== Верхняя строка: дата/громкость [1150,0][2000,100] ===== -->
+    <!-- Верхняя панель: компактный статус-чип справа, выровнен по правому краю. -->
     <LinearLayout
         android:id="@+id/topBar"
-        android:layout_width="@dimen/topbar_width"
-        android:layout_height="@dimen/topbar_height"
-        android:layout_marginStart="@dimen/topbar_left"
-        android:gravity="center_vertical|end"
+        android:layout_width="wrap_content"
+        android:layout_height="64px"
+        android:layout_marginTop="16px"
+        android:layout_marginEnd="24px"
+        android:background="@drawable/bg_chip_dark"
+        android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingEnd="63px"
-        app:layout_constraintStart_toStartOf="parent"
+        android:paddingStart="16px"
+        android:paddingEnd="16px"
+        app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent">
+
+        <TextView
+            android:id="@+id/tvWeather"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:drawableStart="@drawable/ic_weather"
+            android:drawablePadding="6px"
+            android:drawableTint="@color/aa_on_surface"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:maxWidth="360px"
+            android:textAppearance="@style/TextAppearance.Launcher9.Label" />
+
+        <TextView
+            android:id="@+id/tvWifi"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16px"
+            android:drawableStart="@drawable/ic_wifi"
+            android:drawablePadding="6px"
+            android:drawableTint="@color/aa_on_surface"
+            android:textAppearance="@style/TextAppearance.Launcher9.Label" />
+
+        <TextView
+            android:id="@+id/tvBt"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16px"
+            android:drawableStart="@drawable/ic_bt"
+            android:drawablePadding="6px"
+            android:drawableTint="@color/aa_on_surface"
+            android:text="BT"
+            android:textAppearance="@style/TextAppearance.Launcher9.Label.Secondary" />
+
+        <TextView
+            android:id="@+id/tvBtBattery"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6px"
+            android:drawableStart="@drawable/ic_battery"
+            android:drawablePadding="4px"
+            android:drawableTint="@color/aa_on_surface_variant"
+            android:textAppearance="@style/TextAppearance.Launcher9.Caption" />
 
         <TextView
             android:id="@+id/tvDate"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginStart="20px"
             android:text="ЧТ 10.12"
-            android:textColor="@color/text_primary"
-            android:textSize="26px" />
+            android:textAppearance="@style/TextAppearance.Launcher9.Label" />
 
         <TextView
             android:id="@+id/tvVolume"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="49px"
-            android:text="🔊 7"
-            android:textColor="@color/text_primary"
-            android:textSize="24px" />
+            android:layout_marginStart="20px"
+            android:drawableStart="@drawable/ic_volume"
+            android:drawablePadding="6px"
+            android:drawableTint="@color/aa_on_surface"
+            android:padding="4px"
+            android:text="7"
+            android:textAppearance="@style/TextAppearance.Launcher9.Label" />
+
+        <ImageButton
+            android:id="@+id/tvVolumeArrow"
+            android:layout_width="40px"
+            android:layout_height="40px"
+            android:layout_marginStart="4px"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cd_volume_expand"
+            android:src="@drawable/ic_expand_more"
+            android:tint="@color/aa_on_surface" />
     </LinearLayout>
 
-    <!-- ===== Карточка BT/медиа [272,132][776,764] ===== -->
-    <RelativeLayout
+    <com.google.android.material.slider.Slider
+        android:id="@+id/sbVolume"
+        android:layout_width="400px"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="80px"
+        android:layout_marginEnd="24px"
+        android:stepSize="1"
+        android:valueFrom="0"
+        android:valueTo="15"
+        android:visibility="gone"
+        app:haloColor="@color/ripple_primary"
+        app:haloRadius="24px"
+        app:labelBehavior="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:thumbColor="@color/aa_primary"
+        app:thumbRadius="12px"
+        app:tickVisible="false"
+        app:trackColorActive="@color/aa_primary"
+        app:trackColorInactive="@color/aa_surface_container_high"
+        app:trackHeight="4px" />
+
+    <!-- Карточка музыки: внешние координаты launcher8 (272,132..776,764). -->
+    <com.google.android.material.card.MaterialCardView
         android:id="@+id/cardMusic"
+        style="@style/Widget.Launcher9.Card.High"
         android:layout_width="@dimen/music_width"
         android:layout_height="@dimen/music_height"
         android:layout_marginStart="@dimen/music_left"
         android:layout_marginTop="@dimen/music_top"
-        android:background="@drawable/bg_album"
+        android:clickable="true"
+        android:focusable="true"
+        app:cardBackgroundColor="@color/aa_surface_container_high"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <ImageView
-            android:id="@+id/ivAlbum"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:scaleType="centerCrop"
-            android:visibility="gone" />
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingStart="28px"
+            android:paddingTop="28px"
+            android:paddingEnd="28px"
+            android:paddingBottom="28px">
 
-        <TextView
-            android:id="@+id/tvTrack"
-            android:layout_width="350px"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="46px"
-            android:layout_marginTop="35px"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="—"
-            android:textColor="@color/text_primary"
-            android:textSize="32px"
-            android:textStyle="bold" />
+            <com.google.android.material.imageview.ShapeableImageView
+                android:id="@+id/ivAlbum"
+                android:layout_width="250px"
+                android:layout_height="250px"
+                android:contentDescription="@string/cd_music"
+                android:scaleType="centerCrop"
+                android:src="@drawable/ic_album_cover"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.Launcher9.Card" />
 
-        <TextView
-            android:id="@+id/tvArtist"
-            android:layout_width="350px"
-            android:layout_height="wrap_content"
-            android:layout_below="@id/tvTrack"
-            android:layout_marginStart="46px"
-            android:layout_marginTop="10px"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text=""
-            android:textColor="@color/text_secondary"
-            android:textSize="24px" />
+            <TextView
+                android:id="@+id/tvTrack"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12px"
+                android:ellipsize="marquee"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:marqueeRepeatLimit="marquee_forever"
+                android:maxLines="1"
+                android:text="Lean On"
+                android:textAppearance="@style/TextAppearance.Launcher9.Title" />
 
-        <TextView
-            android:id="@+id/btnBt"
-            android:layout_width="103px"
-            android:layout_height="103px"
-            android:layout_alignParentTop="true"
-            android:layout_alignParentEnd="true"
-            android:layout_marginTop="30px"
-            android:layout_marginEnd="30px"
-            android:background="@drawable/bg_button"
-            android:gravity="center"
-            android:text="BT"
-            android:textColor="@color/text_primary"
-            android:textSize="22px"
-            android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvArtist"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4px"
+                android:ellipsize="marquee"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:marqueeRepeatLimit="marquee_forever"
+                android:maxLines="1"
+                android:text="Major Lazer, MØ"
+                android:textAppearance="@style/TextAppearance.Launcher9.Body.Secondary" />
 
-        <TextView
-            android:id="@+id/btnCloud"
-            android:layout_width="103px"
-            android:layout_height="103px"
-            android:layout_below="@id/btnBt"
-            android:layout_alignParentEnd="true"
-            android:layout_marginTop="18px"
-            android:layout_marginEnd="30px"
-            android:background="@drawable/bg_button"
-            android:gravity="center"
-            android:text="☁"
-            android:textColor="@color/text_primary"
-            android:textSize="38px" />
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10px"
+                android:gravity="center"
+                android:orientation="horizontal">
 
-        <LinearLayout
-            android:id="@+id/musicControls"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_alignParentBottom="true"
-            android:layout_centerHorizontal="true"
-            android:layout_marginBottom="35px"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+                <ImageButton
+                    android:id="@+id/btnBt"
+                    android:layout_width="80px"
+                    android:layout_height="80px"
+                    android:background="@drawable/bg_icon_button_tonal"
+                    android:contentDescription="@string/cd_bt"
+                    android:padding="22px"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_bt"
+                    android:tint="@color/aa_on_surface" />
 
-            <ImageButton
-                android:id="@+id/btnPrev"
-                android:layout_width="@dimen/media_btn"
-                android:layout_height="@dimen/media_btn"
-                android:background="@drawable/bg_button"
-                android:contentDescription="@string/prev"
-                android:padding="38px"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_prev" />
+                <ImageButton
+                    android:id="@+id/btnCloud"
+                    android:layout_width="80px"
+                    android:layout_height="80px"
+                    android:layout_marginStart="12px"
+                    android:background="@drawable/bg_icon_button_tonal"
+                    android:contentDescription="@string/cd_cloud"
+                    android:padding="22px"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_cloud"
+                    android:tint="@color/aa_on_surface" />
 
-            <ImageButton
-                android:id="@+id/btnPlay"
-                android:layout_width="@dimen/media_btn"
-                android:layout_height="@dimen/media_btn"
-                android:layout_marginStart="38px"
-                android:background="@drawable/bg_button"
-                android:contentDescription="@string/play"
-                android:padding="38px"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_play" />
+                <ImageButton
+                    android:id="@+id/btnSpotify"
+                    android:layout_width="80px"
+                    android:layout_height="80px"
+                    android:layout_marginStart="12px"
+                    android:background="@drawable/bg_icon_button_tonal"
+                    android:contentDescription="@string/cd_spotify"
+                    android:padding="18px"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_spotify" />
 
-            <ImageButton
-                android:id="@+id/btnNext"
-                android:layout_width="@dimen/media_btn"
-                android:layout_height="@dimen/media_btn"
-                android:layout_marginStart="38px"
-                android:background="@drawable/bg_button"
-                android:contentDescription="@string/next"
-                android:padding="38px"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_next" />
+                <ImageButton
+                    android:id="@+id/btnYandexMusic"
+                    android:layout_width="80px"
+                    android:layout_height="80px"
+                    android:layout_marginStart="12px"
+                    android:background="@drawable/bg_icon_button_tonal"
+                    android:contentDescription="@string/cd_yandex_music"
+                    android:padding="20px"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_music"
+                    android:tint="@color/aa_primary_container" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/playProgressRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10px"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvPlayCur"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="0:00"
+                    android:textAppearance="@style/TextAppearance.Launcher9.Caption" />
+
+                <com.google.android.material.progressindicator.LinearProgressIndicator
+                    android:id="@+id/musicProgress"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12px"
+                    android:layout_weight="1"
+                    android:max="100"
+                    android:progress="0"
+                    app:trackColorActive="@color/aa_primary"
+                    app:trackColorInactive="@color/aa_surface_container_high"
+                    app:trackCornerRadius="2px"
+                    app:trackThickness="4px" />
+
+                <TextView
+                    android:id="@+id/tvPlayTotal"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12px"
+                    android:text="0:00"
+                    android:textAppearance="@style/TextAppearance.Launcher9.Caption" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/musicControls"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10px"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@+id/btnPrev"
+                    android:layout_width="96px"
+                    android:layout_height="96px"
+                    android:background="@drawable/bg_icon_button_tonal"
+                    android:contentDescription="@string/prev"
+                    android:padding="28px"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_prev"
+                    android:tint="@color/aa_on_surface" />
+
+                <ImageButton
+                    android:id="@+id/btnPlay"
+                    android:layout_width="96px"
+                    android:layout_height="96px"
+                    android:layout_marginStart="20px"
+                    android:background="@drawable/bg_icon_button_accent"
+                    android:contentDescription="@string/play"
+                    android:padding="28px"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_play"
+                    android:tint="@color/aa_on_primary" />
+
+                <ImageButton
+                    android:id="@+id/btnNext"
+                    android:layout_width="96px"
+                    android:layout_height="96px"
+                    android:layout_marginStart="20px"
+                    android:background="@drawable/bg_icon_button_tonal"
+                    android:contentDescription="@string/next"
+                    android:padding="28px"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_next"
+                    android:tint="@color/aa_on_surface" />
+            </LinearLayout>
         </LinearLayout>
-    </RelativeLayout>
+    </com.google.android.material.card.MaterialCardView>
 
-    <!-- ===== Плейсхолдер PiP [822,130][1966,766] ===== -->
+    <!-- Карточка BT-аудио: та же внешняя геометрия. -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/cardBtAv"
+        style="@style/Widget.Launcher9.Card.High"
+        android:layout_width="@dimen/music_width"
+        android:layout_height="@dimen/music_height"
+        android:layout_marginStart="@dimen/music_left"
+        android:layout_marginTop="@dimen/music_top"
+        android:visibility="gone"
+        app:cardBackgroundColor="@color/aa_surface_container_high"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:padding="28px">
+
+            <TextView
+                android:id="@+id/tvBtAvHeader"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:text="@string/bt_audio"
+                android:textAppearance="@style/TextAppearance.Launcher9.Title"
+                android:textColor="@color/aa_primary_container"
+                app:layout_constraintEnd_toStartOf="@id/btnBtAvBack"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <ImageButton
+                android:id="@+id/btnBtAvBack"
+                android:layout_width="64px"
+                android:layout_height="64px"
+                android:background="@drawable/bg_icon_button_tonal"
+                android:contentDescription="@string/cd_music"
+                android:padding="18px"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_back"
+                android:tint="@color/aa_on_surface"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <TextView
+                android:id="@+id/tvBtTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20px"
+                android:ellipsize="marquee"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:marqueeRepeatLimit="marquee_forever"
+                android:maxLines="1"
+                android:text="—"
+                android:textAppearance="@style/TextAppearance.Launcher9.Title"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/tvBtAvHeader" />
+
+            <TextView
+                android:id="@+id/tvBtArtist"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6px"
+                android:ellipsize="marquee"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:marqueeRepeatLimit="marquee_forever"
+                android:maxLines="1"
+                android:textAppearance="@style/TextAppearance.Launcher9.Body.Secondary"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/tvBtTitle" />
+
+            <TextView
+                android:id="@+id/tvBtDevice"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8px"
+                android:textAppearance="@style/TextAppearance.Launcher9.Caption"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/tvBtArtist" />
+
+            <LinearLayout
+                android:id="@+id/btProgressRow"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16px"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                app:layout_constraintBottom_toTopOf="@id/btAvControls"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent">
+
+                <TextView
+                    android:id="@+id/tvBtCur"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="0:00"
+                    android:textAppearance="@style/TextAppearance.Launcher9.Caption" />
+
+                <com.google.android.material.progressindicator.LinearProgressIndicator
+                    android:id="@+id/btProgress"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12px"
+                    android:layout_weight="1"
+                    android:max="100"
+                    android:progress="0"
+                    app:trackColorActive="@color/aa_primary"
+                    app:trackColorInactive="@color/aa_surface_container_high"
+                    app:trackCornerRadius="2px"
+                    app:trackThickness="4px" />
+
+                <TextView
+                    android:id="@+id/tvBtTotal"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12px"
+                    android:text="0:00"
+                    android:textAppearance="@style/TextAppearance.Launcher9.Caption" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/btAvControls"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:orientation="horizontal"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent">
+
+                <ImageButton
+                    android:id="@+id/btnBtAvPrev"
+                    android:layout_width="96px"
+                    android:layout_height="96px"
+                    android:background="@drawable/bg_icon_button_tonal"
+                    android:contentDescription="@string/prev"
+                    android:padding="28px"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_prev"
+                    android:tint="@color/aa_on_surface" />
+
+                <ImageButton
+                    android:id="@+id/btnBtAvPlay"
+                    android:layout_width="96px"
+                    android:layout_height="96px"
+                    android:layout_marginStart="20px"
+                    android:background="@drawable/bg_icon_button_accent"
+                    android:contentDescription="@string/play"
+                    android:padding="28px"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_play"
+                    android:tint="@color/aa_on_primary" />
+
+                <ImageButton
+                    android:id="@+id/btnBtAvNext"
+                    android:layout_width="96px"
+                    android:layout_height="96px"
+                    android:layout_marginStart="20px"
+                    android:background="@drawable/bg_icon_button_tonal"
+                    android:contentDescription="@string/next"
+                    android:padding="28px"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_next"
+                    android:tint="@color/aa_on_surface" />
+            </LinearLayout>
+        </androidx.constraintlayout.widget.ConstraintLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- PiP-плейсхолдер: координаты и размеры строго по ANALYSIS §2.2. -->
     <FrameLayout
         android:id="@+id/pipContainer"
         android:layout_width="@dimen/pip_width"
         android:layout_height="@dimen/pip_height"
         android:layout_marginStart="@dimen/pip_left"
         android:layout_marginTop="@dimen/pip_top"
-        android:background="@drawable/bg_pip"
+        android:background="@drawable/bg_pip_map"
+        android:clickable="true"
+        android:clipToOutline="true"
+        android:focusable="true"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <ImageView
+            android:id="@+id/ivPipTemp"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="centerCrop"
+            android:visibility="gone" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="12px"
+            android:layout_marginTop="330px"
+            android:background="#3A4148" />
+
+        <TextView
+            android:id="@+id/tvPipSpeed"
+            android:layout_width="56px"
+            android:layout_height="56px"
+            android:layout_marginStart="24px"
+            android:layout_marginTop="28px"
+            android:background="@drawable/bg_chip_speed"
+            android:gravity="center"
+            android:text="39"
+            android:textAppearance="@style/TextAppearance.Launcher9.Label"
+            android:textColor="@color/aa_on_surface" />
+
+        <TextView
+            android:id="@+id/tvPipLimit"
+            android:layout_width="64px"
+            android:layout_height="64px"
+            android:layout_marginStart="100px"
+            android:layout_marginTop="28px"
+            android:background="@drawable/bg_chip_limit"
+            android:gravity="center"
+            android:text="40"
+            android:textAppearance="@style/TextAppearance.Launcher9.Label"
+            android:textColor="@color/aa_on_primary" />
+
+        <ImageView
+            android:layout_width="56px"
+            android:layout_height="56px"
+            android:layout_gravity="center"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_nav_up"
+            android:tint="@color/aa_primary_container" />
+
+        <TextView
+            android:id="@+id/tvPipApp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|start"
+            android:layout_marginStart="24px"
+            android:layout_marginBottom="20px"
+            android:text="@string/pip_idle"
+            android:textAppearance="@style/TextAppearance.Launcher9.Caption"
+            android:textColor="@color/aa_on_surface" />
+    </FrameLayout>
+
+    <!-- Карточка приложений/дока: 272,808..1233,1150. -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/cardApps"
+        style="@style/Widget.Launcher9.Card"
+        android:layout_width="@dimen/apps_width"
+        android:layout_height="@dimen/bottom_height"
+        android:layout_marginStart="@dimen/apps_left"
+        android:layout_marginTop="@dimen/bottom_top"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:paddingStart="28px"
+            android:paddingTop="24px"
+            android:paddingEnd="28px"
+            android:paddingBottom="20px">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/apps"
+                android:textAppearance="@style/TextAppearance.Launcher9.Title" />
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="12px"
+                android:layout_weight="1"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/appRow"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- Карточка радио: 1282,808..1967,1150. -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/cardRadio"
+        style="@style/Widget.Launcher9.Card"
+        android:layout_width="@dimen/radio_width"
+        android:layout_height="@dimen/bottom_height"
+        android:layout_marginStart="@dimen/radio_left"
+        android:layout_marginTop="@dimen/bottom_top"
         android:clickable="true"
         android:focusable="true"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:gravity="center"
-            android:orientation="vertical">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="PIP"
-                android:textColor="@color/accent"
-                android:textSize="32px"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvPipApp"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10px"
-                android:text="@string/pip_idle"
-                android:textColor="@color/text_primary"
-                android:textSize="28px" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="7px"
-                android:text="@string/pip_hint"
-                android:textColor="@color/text_secondary"
-                android:textSize="21px" />
-        </LinearLayout>
-    </FrameLayout>
-
-    <!-- ===== Нижний док приложений [272,808][1233,1150] ===== -->
-    <LinearLayout
-        android:id="@+id/cardApps"
-        android:layout_width="@dimen/apps_width"
-        android:layout_height="@dimen/bottom_height"
-        android:layout_marginStart="@dimen/apps_left"
-        android:layout_marginTop="@dimen/bottom_top"
-        android:background="@drawable/bg_card_dark"
-        android:orientation="vertical"
-        android:paddingStart="46px"
-        android:paddingTop="35px"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/apps"
-            android:textColor="@color/text_primary"
-            android:textSize="26px" />
-
-        <HorizontalScrollView
+        <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_marginTop="14px"
-            android:layout_weight="1"
-            android:scrollbars="none">
+            android:layout_height="match_parent"
+            android:padding="28px">
+
+            <TextView
+                android:id="@+id/tvRadioTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/radio"
+                android:textAppearance="@style/TextAppearance.Launcher9.Title"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <TextView
+                android:id="@+id/tvFreq"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8px"
+                android:text="@string/freq_placeholder"
+                android:textAppearance="@style/TextAppearance.Launcher9.Display"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/tvRadioTitle" />
+
+            <TextView
+                android:id="@+id/tvRadioPs"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4px"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textAppearance="@style/TextAppearance.Launcher9.Caption"
+                android:textColor="@color/aa_on_surface_variant"
+                android:visibility="gone"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/tvFreq" />
 
             <LinearLayout
-                android:id="@+id/appRow"
+                android:id="@+id/radioControls"
                 android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:gravity="center_vertical"
-                android:orientation="horizontal" />
-        </HorizontalScrollView>
-    </LinearLayout>
-
-    <!-- ===== Карточка радио [1282,808][1967,1150] ===== -->
-    <RelativeLayout
-        android:id="@+id/cardRadio"
-        android:layout_width="@dimen/radio_width"
-        android:layout_height="@dimen/bottom_height"
-        android:layout_marginStart="@dimen/radio_left"
-        android:layout_marginTop="@dimen/bottom_top"
-        android:background="@drawable/bg_card_dark"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent">
-
-        <TextView
-            android:id="@+id/tvRadioTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="46px"
-            android:layout_marginTop="35px"
-            android:text="@string/radio"
-            android:textColor="@color/text_primary"
-            android:textSize="26px" />
-
-        <TextView
-            android:id="@+id/tvFreq"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_below="@id/tvRadioTitle"
-            android:layout_marginStart="46px"
-            android:layout_marginTop="21px"
-            android:text="@string/freq_placeholder"
-            android:textColor="@color/text_primary"
-            android:textSize="46px"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/tvBand"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_below="@id/tvRadioTitle"
-            android:layout_marginStart="14px"
-            android:layout_marginTop="38px"
-            android:layout_toEndOf="@id/tvFreq"
-            android:text="@string/fm"
-            android:textColor="@color/text_secondary"
-            android:textSize="21px" />
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_alignParentBottom="true"
-            android:layout_marginStart="46px"
-            android:layout_marginBottom="32px"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/btnRadioPlay"
-                android:layout_width="103px"
-                android:layout_height="103px"
-                android:background="@drawable/bg_button"
+                android:layout_height="wrap_content"
                 android:gravity="center"
-                android:text="▶"
-                android:textColor="@color/text_primary"
-                android:textSize="32px" />
+                android:orientation="horizontal"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintStart_toStartOf="parent">
 
-            <TextView
-                android:id="@+id/btnRadioNext"
-                android:layout_width="103px"
-                android:layout_height="103px"
-                android:layout_marginStart="24px"
-                android:background="@drawable/bg_button"
-                android:gravity="center"
-                android:text="⏭"
-                android:textColor="@color/text_primary"
-                android:textSize="28px" />
+                <ImageButton
+                    android:id="@+id/btnRadioPrev"
+                    android:layout_width="96px"
+                    android:layout_height="96px"
+                    android:background="@drawable/bg_icon_button_tonal"
+                    android:contentDescription="@string/prev"
+                    android:padding="28px"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_prev"
+                    android:tint="@color/aa_on_surface" />
 
-            <TextView
-                android:id="@+id/btnRadioOnline"
-                android:layout_width="103px"
-                android:layout_height="103px"
-                android:layout_marginStart="24px"
-                android:background="@drawable/bg_button"
-                android:gravity="center"
-                android:text="🌐"
-                android:textColor="@color/text_primary"
-                android:textSize="28px" />
-        </LinearLayout>
+                <ImageButton
+                    android:id="@+id/btnRadioPlay"
+                    android:layout_width="96px"
+                    android:layout_height="96px"
+                    android:layout_marginStart="16px"
+                    android:background="@drawable/bg_icon_button_accent"
+                    android:contentDescription="@string/play"
+                    android:padding="28px"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_play"
+                    android:tint="@color/aa_on_primary" />
 
-        <View
-            android:id="@+id/radioArt"
-            android:layout_width="266px"
-            android:layout_height="266px"
-            android:layout_alignParentEnd="true"
-            android:layout_centerVertical="true"
-            android:layout_marginEnd="46px"
-            android:background="@drawable/bg_radio_art" />
-    </RelativeLayout>
+                <ImageButton
+                    android:id="@+id/btnRadioNext"
+                    android:layout_width="96px"
+                    android:layout_height="96px"
+                    android:layout_marginStart="16px"
+                    android:background="@drawable/bg_icon_button_tonal"
+                    android:contentDescription="@string/next"
+                    android:padding="28px"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_next"
+                    android:tint="@color/aa_on_surface" />
+            </LinearLayout>
+
+            <com.google.android.material.imageview.ShapeableImageView
+                android:id="@+id/radioArt"
+                android:layout_width="220px"
+                android:layout_height="220px"
+                android:contentDescription="@string/cd_radio"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_f_radio_album"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.Launcher9.Circle" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+    </com.google.android.material.card.MaterialCardView>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

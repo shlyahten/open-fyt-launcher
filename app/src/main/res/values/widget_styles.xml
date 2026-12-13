@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Карточки: плоские M3-filled с тонкой обводкой. -->
+    <style name="Widget.Launcher9.Card" parent="Widget.Material3.CardView.Filled">
+        <item name="cardBackgroundColor">@color/aa_surface</item>
+        <item name="cardCornerRadius">@dimen/corner_card</item>
+        <item name="cardElevation">0px</item>
+        <item name="cardUseCompatPadding">false</item>
+        <item name="cardPreventCornerOverlap">false</item>
+        <item name="strokeWidth">@dimen/stroke_width</item>
+        <item name="strokeColor">@color/aa_outline</item>
+        <item name="rippleColor">@color/ripple_light</item>
+    </style>
+
+    <style name="Widget.Launcher9.Card.High" parent="Widget.Launcher9.Card">
+        <item name="cardBackgroundColor">@color/aa_surface_container</item>
+    </style>
+
+    <!-- Кнопки с фиксированными px-размерами: гасим Material-инсеты. -->
+    <style name="Widget.Launcher9.Button" parent="Widget.Material3.Button">
+        <item name="android:minWidth">0px</item>
+        <item name="android:minHeight">0px</item>
+        <item name="android:insetTop">0px</item>
+        <item name="android:insetBottom">0px</item>
+        <item name="android:paddingStart">24px</item>
+        <item name="android:paddingEnd">24px</item>
+        <item name="android:textAppearance">@style/TextAppearance.Launcher9.Label</item>
+        <item name="backgroundTint">@color/aa_primary</item>
+        <item name="android:textColor">@color/aa_on_primary</item>
+        <item name="cornerRadius">@dimen/corner_button</item>
+    </style>
+
+    <style name="Widget.Launcher9.Button.Tonal" parent="Widget.Launcher9.Button">
+        <item name="backgroundTint">@color/aa_surface_container_high</item>
+        <item name="android:textColor">@color/aa_on_surface</item>
+    </style>
+
+    <style name="Widget.Launcher9.Button.Text" parent="Widget.Material3.Button.TextButton">
+        <item name="android:minWidth">0px</item>
+        <item name="android:minHeight">0px</item>
+        <item name="android:insetTop">0px</item>
+        <item name="android:insetBottom">0px</item>
+        <item name="android:paddingStart">20px</item>
+        <item name="android:paddingEnd">20px</item>
+        <item name="android:textAppearance">@style/TextAppearance.Launcher9.Label</item>
+        <item name="android:textColor">@color/aa_primary_container</item>
+    </style>
+
+    <!-- Пункты меню PiP: иконка сверху, текст снизу. -->
+    <style name="Widget.Launcher9.MenuButton" parent="Widget.Material3.Button.TextButton">
+        <item name="android:minWidth">0px</item>
+        <item name="android:minHeight">0px</item>
+        <item name="android:insetTop">0px</item>
+        <item name="android:insetBottom">0px</item>
+        <item name="android:padding">8px</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAppearance">@style/TextAppearance.Launcher9.Label</item>
+        <item name="android:textColor">@color/aa_on_surface</item>
+        <item name="backgroundTint">@color/aa_surface_container</item>
+        <item name="cornerRadius">@dimen/corner_card</item>
+        <item name="iconGravity">textTop</item>
+        <item name="iconSize">44px</item>
+        <item name="iconPadding">8px</item>
+        <item name="iconTint">@color/aa_on_surface</item>
+        <item name="rippleColor">@color/ripple_light</item>
+    </style>
+
+    <style name="Widget.Launcher9.MenuButton.Accent" parent="Widget.Launcher9.MenuButton">
+        <item name="backgroundTint">@color/aa_primary_container</item>
+        <item name="android:textColor">@color/aa_on_primary_container</item>
+        <item name="iconTint">@color/aa_on_primary_container</item>
+    </style>
+
+    <style name="Widget.Launcher9.TextInput" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="boxCornerRadiusTopStart">@dimen/corner_chip</item>
+        <item name="boxCornerRadiusTopEnd">@dimen/corner_chip</item>
+        <item name="boxCornerRadiusBottomStart">@dimen/corner_chip</item>
+        <item name="boxCornerRadiusBottomEnd">@dimen/corner_chip</item>
+        <item name="boxStrokeColor">@color/aa_outline</item>
+        <item name="hintTextColor">@color/aa_on_surface_variant</item>
+        <item name="android:textColorHint">@color/aa_on_surface_variant</item>
+    </style>
+</resources>

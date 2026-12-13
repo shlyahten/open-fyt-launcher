@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Background circle -->
+    <path android:fillColor="#EA4335" android:pathData="M54,54 m-42,0 a42,42 0 1,1 84,0 a42,42 0 1,1 -84,0"/>
+    <!-- Chrome center -->
+    <path android:fillColor="#4285F4" android:pathData="M54,54 m-18,0 a18,18 0 1,1 36,0 a18,18 0 1,1 -36,0"/>
+    <!-- White band -->
+    <path android:fillColor="#FFFFFF" android:pathData="M22,54 l32,-24 l32,24 z"/>
+    <!-- Yellow dot -->
+    <path android:fillColor="#FBBC05" android:pathData="M54,54 m-6,0 a6,6 0 1,1 12,0 a6,6 0 1,1 -12,0"/>
+    <!-- Green right -->
+    <path android:fillColor="#34A853" android:pathData="M90,54 l-32,24 l-32,-24 z"/>
+</vector>

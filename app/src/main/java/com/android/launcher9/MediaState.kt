@@ -11,7 +11,12 @@ object MediaState {
         val playing: Boolean = false,
         val positionMs: Long = 0L,
         val durationMs: Long = 0L,
-        val albumArtPath: String? = null
+        /** Локальный путь к файлу обложки (шина com.fyt.launcher.music). */
+        val albumArtPath: String? = null,
+        /** Ключ в ArtworkLoader (NLS/MediaSession кладут битмап туда напрямую). */
+        val albumArtKey: String? = null,
+        /** Пакет активного плеера (spotify.musicPkg / NLS). */
+        val sourcePackage: String? = null
     )
 
     private val _info = MutableStateFlow(Info())
@@ -19,5 +24,9 @@ object MediaState {
 
     fun update(value: Info) {
         _info.value = value
+    }
+
+    fun updateSourcePackage(pkg: String) {
+        _info.value = _info.value.copy(sourcePackage = pkg)
     }
 }
