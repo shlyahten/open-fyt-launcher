@@ -25,9 +25,11 @@
 $env:GRADLE_USER_HOME = 'D:\Development\Android\Launcher\android-projects\.gradle-cache'
 $env:JAVA_HOME        = 'C:\Program Files\Android\Android Studio\jbr'
 Set-Location 'D:\Development\Android\Launcher\android-projects\my-android-app'
-.\gradlew.bat assembleDebug --no-daemon
+.\gradlew.bat assembleDebug
+.\check.ps1    # clean + debug/release + lintRelease + unit + apksigner
 ```
 Результат: `app/build/outputs/apk/debug/app-debug.apk` (~7.4 МБ), release (R8) — ~3.0 МБ.
+Версии зависимостей — `gradle/libs.versions.toml`; включены configuration cache, build cache, daemon и parallel.
 
 Проверка подписи:
 ```powershell

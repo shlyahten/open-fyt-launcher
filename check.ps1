@@ -5,7 +5,7 @@
 #
 # Замечания:
 #   * testDebugUnitTest пока без тестов даёт NO-SOURCE — это нормально;
-#   * lintRelease падает на pre-existing lint-ошибках — затем чинится отдельной задачей.
+#   * lintRelease должен быть зелёным (0 errors); system-права осознанно в app/lint.xml.
 [CmdletBinding()]
 param()
 

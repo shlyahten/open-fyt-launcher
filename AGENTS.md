@@ -1,7 +1,7 @@
 # Правила и конфигурация среды разработки Android (Windows-хост / Teyes UIS7862A)
 
 ## 1. Архитектура и расположение файлов
-- **Хост сборки:** локальная Windows-машина (Windows 11 Pro, AMD Ryzen 7 5700X 8C/16T, 32 ГБ RAM). `clean assembleDebug` ~20–25 с, инкрементальная ~7–10 с, `clean assembleDebug assembleRelease` ~50 с; дополнительно доступны локальные виртуальные устройства.
+- **Хост сборки:** локальная Windows-машина (Windows 11 Pro, AMD Ryzen 7 5700X 8C/16T, 32 ГБ RAM). `clean assembleDebug` ~20–25 с, инкрементальная ~1–10 с (daemon + configuration/build cache), `clean assembleDebug assembleRelease` ~50 с; дополнительно доступны локальные виртуальные устройства.
 - **Рабочая копия (источник истины):** `D:\Development\Android\Launcher\android-projects\my-android-app`.
 - **Android SDK:** `C:\Users\Admin\AppData\Local\Android\Sdk` (`platforms/android-29`, `android-37.0`, `build-tools/36.0.0`, `platform-tools`, `emulator`); в `local.properties` → `sdk.dir=C\:\\Users\\Admin\\AppData\\Local\\Android\\Sdk`.
 - **JDK:** `C:\Program Files\Android\Android Studio\jbr` (JBR 25.0.4, JDK 25 LTS). Fallback для отката — `D:\Development\Android\Launcher\tools\jdk-21` (Temurin 21.0.13.1). В `PATH` лежит JDK 26 — для Gradle всегда задавать `JAVA_HOME` явно.
@@ -15,11 +15,12 @@
    ```powershell
    $env:GRADLE_USER_HOME = 'D:\Development\Android\Launcher\android-projects\.gradle-cache'
    $env:JAVA_HOME        = 'C:\Program Files\Android\Android Studio\jbr'
-   .\gradlew.bat assembleDebug --no-daemon
+   .\gradlew.bat assembleDebug
+   .\check.ps1    # полный гейт: clean + debug/release + lintRelease + unit + apksigner
    ```
 3. **Хост x86_64:** `android.aapt2FromMavenOverride`, wrapper-скрипт `aidl`, `bash gradlew` и лимит `-Xmx2048m` больше не нужны — официальные `aapt2`/`aidl` из `build-tools` работают нативно.
-4. **Версии:** Gradle `9.9.4`, AGP `9.5.3`, Kotlin — встроенный в AGP `2.2.10` (плагин `org.jetbrains.kotlin.android` не применяется), `buildToolsVersion` не задаётся (AGP берёт `36.0.0`), `compileSdk = 37`, `targetSdk = 34`, `minSdk = 24`, `compileOptions` — Java 17.
-5. **`gradle.properties`:** `org.gradle.daemon=false`, `org.gradle.parallel=false`, `org.gradle.jvmargs=-Xmx4096m`.
+4. **Версии:** Gradle `9.9.4`, AGP `9.5.3`, Kotlin — встроенный в AGP `2.2.10` (плагин `org.jetbrains.kotlin.android` не применяется), `buildToolsVersion` не задаётся (AGP берёт `36.0.0`), `compileSdk = 37`, `targetSdk = 34`, `minSdk = 24`, `compileOptions` — Java 17. Версии зависимостей — в `gradle/libs.versions.toml`.
+5. **`gradle.properties`:** `org.gradle.daemon=true`, `org.gradle.parallel=true`, `org.gradle.caching=true`, `org.gradle.configuration-cache=true`, `org.gradle.jvmargs=-Xmx4096m`. `lintRelease` — 0 errors (system-permissions в `app/lint.xml`).
 6. **Ключ подписи:** абсолютный Windows-путь `D:/Development/Android/Launcher/android-projects/tools/aosp-keys/platform.p12`; при переносе проекта путь правится вместе с `local.properties`.
 7. **Эмулятор:** `emulator -avd Teyes_UIS7862A_API29` (`emulator-5554`, API 29 `x86_64`, `2000×1200@160`). После установки обязателен `set-home-activity com.android.launcher9/.LauncherActivity` — в системе уже есть `com.android.launcher3`.
 
