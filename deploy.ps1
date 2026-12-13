@@ -16,7 +16,7 @@ $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
 $env:GRADLE_USER_HOME = 'D:\Development\Android\Launcher\android-projects\.gradle-cache'
-$env:JAVA_HOME = 'D:\Development\Android\Launcher\tools\jdk-21'
+$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 
 $apk = "app\build\outputs\apk\$Build\app-$Build.apk"
 $task = if ($Build -eq 'release') { 'assembleRelease' } else { 'assembleDebug' }
