@@ -91,7 +91,7 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/cd_volume_expand"
             android:src="@drawable/ic_expand_more"
-            android:tint="@color/aa_on_surface" />
+            app:tint="@color/aa_on_surface" />
     </LinearLayout>
 
     <com.google.android.material.slider.Slider
@@ -191,7 +191,7 @@
                     android:padding="22px"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_bt"
-                    android:tint="@color/aa_on_surface" />
+                    app:tint="@color/aa_on_surface" />
 
                 <ImageButton
                     android:id="@+id/btnCloud"
@@ -203,7 +203,7 @@
                     android:padding="22px"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_cloud"
-                    android:tint="@color/aa_on_surface" />
+                    app:tint="@color/aa_on_surface" />
 
                 <ImageButton
                     android:id="@+id/btnSpotify"
@@ -226,7 +226,7 @@
                     android:padding="20px"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_music"
-                    android:tint="@color/aa_primary_container" />
+                    app:tint="@color/aa_primary_container" />
             </LinearLayout>
 
             <LinearLayout
@@ -283,7 +283,7 @@
                     android:padding="28px"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_prev"
-                    android:tint="@color/aa_on_surface" />
+                    app:tint="@color/aa_on_surface" />
 
                 <ImageButton
                     android:id="@+id/btnPlay"
@@ -295,7 +295,7 @@
                     android:padding="28px"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_play"
-                    android:tint="@color/aa_on_primary" />
+                    app:tint="@color/aa_on_primary" />
 
                 <ImageButton
                     android:id="@+id/btnNext"
@@ -307,7 +307,7 @@
                     android:padding="28px"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_next"
-                    android:tint="@color/aa_on_surface" />
+                    app:tint="@color/aa_on_surface" />
             </LinearLayout>
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
@@ -350,7 +350,7 @@
                 android:padding="18px"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_back"
-                android:tint="@color/aa_on_surface"
+                app:tint="@color/aa_on_surface"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintTop_toTopOf="parent" />
 
@@ -454,7 +454,7 @@
                     android:padding="28px"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_prev"
-                    android:tint="@color/aa_on_surface" />
+                    app:tint="@color/aa_on_surface" />
 
                 <ImageButton
                     android:id="@+id/btnBtAvPlay"
@@ -466,7 +466,7 @@
                     android:padding="28px"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_play"
-                    android:tint="@color/aa_on_primary" />
+                    app:tint="@color/aa_on_primary" />
 
                 <ImageButton
                     android:id="@+id/btnBtAvNext"
@@ -478,7 +478,7 @@
                     android:padding="28px"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_next"
-                    android:tint="@color/aa_on_surface" />
+                    app:tint="@color/aa_on_surface" />
             </LinearLayout>
         </androidx.constraintlayout.widget.ConstraintLayout>
     </com.google.android.material.card.MaterialCardView>
@@ -541,7 +541,7 @@
             android:layout_gravity="center"
             android:contentDescription="@null"
             android:src="@drawable/ic_nav_up"
-            android:tint="@color/aa_primary_container" />
+            app:tint="@color/aa_primary_container" />
 
         <TextView
             android:id="@+id/tvPipApp"
@@ -666,7 +666,7 @@
                     android:padding="28px"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_prev"
-                    android:tint="@color/aa_on_surface" />
+                    app:tint="@color/aa_on_surface" />
 
                 <ImageButton
                     android:id="@+id/btnRadioPlay"
@@ -678,7 +678,7 @@
                     android:padding="28px"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_play"
-                    android:tint="@color/aa_on_primary" />
+                    app:tint="@color/aa_on_primary" />
 
                 <ImageButton
                     android:id="@+id/btnRadioNext"
@@ -690,7 +690,7 @@
                     android:padding="28px"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_next"
-                    android:tint="@color/aa_on_surface" />
+                    app:tint="@color/aa_on_surface" />
             </LinearLayout>
 
             <com.google.android.material.imageview.ShapeableImageView

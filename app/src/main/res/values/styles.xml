@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Material 3 Dark, статические токены (dynamic color на API 29 недоступен). -->
     <style name="Theme.Launcher9" parent="Theme.Material3.Dark.NoActionBar">
         <item name="android:windowFullscreen">true</item>
@@ -10,7 +10,7 @@
         <item name="android:statusBarColor">@color/aa_bg</item>
         <item name="android:navigationBarColor">@color/aa_bg</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
 
         <item name="colorPrimary">@color/aa_primary</item>
         <item name="colorOnPrimary">@color/aa_on_primary</item>

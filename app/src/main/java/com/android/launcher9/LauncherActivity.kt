@@ -26,6 +26,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.core.content.ContextCompat
 import com.android.launcher9.databinding.ActivityLauncherBinding
 import com.android.launcher9.databinding.ActivityMainBinding
@@ -140,6 +141,17 @@ class LauncherActivity : AppCompatActivity() {
         ServiceLocator.pip.init()
         NlsActivator.ensure(this)
         bindViews()
+        // HOME не должен закрываться по Back; сначала закрываем слои UI (1:1 с прежним onBackPressed).
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    mainBinding.panelDrawer.visibility == View.VISIBLE -> hideDrawerPanel()
+                    mainBinding.overviewPanel.visibility == View.VISIBLE ->
+                        mainBinding.overviewPanel.visibility = View.GONE
+                    menuOpen -> closeMenus()
+                }
+            }
+        })
         setupDrawer()
         registerPackageReceiver()
         buildDock()
@@ -326,17 +338,6 @@ class LauncherActivity : AppCompatActivity() {
         // пока FYT не прислал своё значение (иначе два писателя мигают).
         if (SystemUiState.info.value.signal.isNullOrBlank()) {
             mainBinding.tvSignal.text = label
-        }
-    }
-
-    @Deprecated("Home activity: back is disabled")
-    override fun onBackPressed() {
-        // HOME не должен закрываться по Back; сначала закрываем слои UI.
-        when {
-            mainBinding.panelDrawer.visibility == View.VISIBLE -> hideDrawerPanel()
-            mainBinding.overviewPanel.visibility == View.VISIBLE ->
-                mainBinding.overviewPanel.visibility = View.GONE
-            menuOpen -> closeMenus()
         }
     }
 
