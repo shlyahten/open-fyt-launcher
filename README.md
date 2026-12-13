@@ -5,38 +5,40 @@
 
 ## Стек и ограничения
 - Kotlin + классический XML + ViewBinding, без Compose/Dagger/Hilt.
-- `compileSdk = 29`, `targetSdk = 29`, `minSdk = 24` (Android 10 Teyes UIS7862A).
-- Зависимости: `appcompat:1.3.1`, `constraintlayout:2.0.4`, `kotlinx-coroutines-android:1.6.1`.
-- AGP **8.5.2**, Gradle **8.7**, JDK 21.
+- `compileSdk = 37`, `targetSdk = 34`, `minSdk = 24` (Android 10 Teyes UIS7862A).
+- Зависимости: `appcompat:1.8.0`, `constraintlayout:2.2.2`, `core-ktx:1.19.1`, `recyclerview:1.4.0`,
+  `viewpager2:1.1.0`, `kotlinx-coroutines-android:1.11.0`, `material:1.14.0`.
+- AGP **9.5.3**, Gradle **9.9.4**, встроенный Kotlin **2.2.10**, JDK 25 (Android Studio JBR), Java/Kotlin target 17.
 - Иконки приложений: `IconCache` — LruCache **8 МБ** + даунскейл битмапов.
 
 ## Подпись (эталонный AOSP platform key)
 `app/build.gradle.kts` → `signingConfigs.create("platform")`:
-- keystore: `/mnt/hdd/android-projects/tools/aosp-keys/platform.p12` (PKCS12, alias `platform`, пароль `android`);
+- keystore: `D:/Development/Android/Launcher/android-projects/tools/aosp-keys/platform.p12` (PKCS12, alias `platform`, пароль `android`);
 - создан из публичных `platform.pk8` + `platform.x509.pem`;
 - отпечаток SHA-256: `C8:A2:E9:BC:CF:59:7C:2F:B6:DC:66:BE:E2:93:FC:13:F2:FC:47:EC:77:BC:6B:2B:0D:52:C1:1F:51:19:2A:B8`
   (совпадает с подписью `com.android.launcher8` на ГУ).
 - `debug`/`release` подписываются этим ключом; `AndroidManifest.xml` содержит
   `android:sharedUserId="android.uid.system"`.
 
-## Сборка
-```bash
-cd /mnt/hdd/android-projects/my-android-app
-GRADLE_USER_HOME=/mnt/hdd/android-projects/.gradle-cache bash gradlew assembleDebug --no-daemon
+## Сборка (Windows, PowerShell)
+```powershell
+$env:GRADLE_USER_HOME = 'D:\Development\Android\Launcher\android-projects\.gradle-cache'
+$env:JAVA_HOME        = 'C:\Program Files\Android\Android Studio\jbr'
+Set-Location 'D:\Development\Android\Launcher\android-projects\my-android-app'
+.\gradlew.bat assembleDebug --no-daemon
 ```
-Результат: `app/build/outputs/apk/debug/app-debug.apk` (~3.2 МБ).
+Результат: `app/build/outputs/apk/debug/app-debug.apk` (~7.4 МБ), release (R8) — ~3.0 МБ.
 
 Проверка подписи:
-```bash
-/home/pi/android-sdk/build-tools/29.0.3/apksigner verify --verbose --print-certs \
-  app/build/outputs/apk/debug/app-debug.apk
+```powershell
+$bt='C:\Users\Admin\AppData\Local\Android\Sdk\build-tools\36.0.0'
+& 'C:\Program Files\Android\Android Studio\jbr\bin\java.exe' -jar "$bt\lib\apksigner.jar" `
+  verify --verbose --print-certs app\build\outputs\apk\debug\app-debug.apk
 ```
 
-### Особенности хоста ARM64
-- `android.aapt2FromMavenOverride=/home/pi/android-sdk/build-tools/29.0.3/aapt2` (в `gradle.properties`).
-- AGP 8.5 требует build-tools 34.0.0, но они x86_64. `aidl` из `build-tools/34.0.0` заменён
-  wrapper-скриптом на ARM64 `build-tools/29.0.3/aidl` (x86_64-бинарь сохранён как `aidl.x86_64`).
-- `kotlin.compiler.execution.strategy=in-process` — экономия ОЗУ CM4.
+### ARM64/CM4
+ARM-сборка (`/home/pi/android-sdk`, `aapt2FromMavenOverride`, wrapper `aidl`, `bash gradlew`) удалена:
+собираем только локально на Windows x86_64. `gradlew.bat` из UNC-каталога не запускается.
 
 ## Реализованный MVP
 | Компонент | Назначение |
@@ -56,7 +58,7 @@ GRADLE_USER_HOME=/mnt/hdd/android-projects/.gradle-cache bash gradlew assembleDe
 - Деплой (Этап 5): Magisk-модуль `/system/priv-app/com.android.launcher9/` + выбор HOME.
 
 ## Деплой на ГУ (Этап 5, выполнено 10.12.2026)
-- Модуль: `/mnt/hdd/android-projects/magisk-launcher9.zip` (md5 `bc2eb7b87e954bec7ea09530f6a3fe99`),
+- Модуль: `D:\Development\Android\Launcher\android-projects\magisk-launcher9.zip` (md5 `bc2eb7b87e954bec7ea09530f6a3fe99`),
   внутри: `system/priv-app/Launcher9/Launcher9.apk` + `system/etc/permissions/privapp-permissions-com.android.launcher9.xml`.
 - Установка: `magisk --install-module` + reboot. Пакет: `uid=1000`, `sharedUser=android.uid.system`, `codePath=/system/priv-app/Launcher9` (+ data update).
 - Все signature|privileged права выданы: `MANAGE_ACTIVITY_STACKS`, `REAL_GET_TASKS`, `INTERACT_ACROSS_USERS(_FULL)`, `WRITE_SECURE_SETTINGS`, `STATUS_BAR`, `BIND_APPWIDGET`, `CAPTURE_VIDEO_OUTPUT`, `REAL_GET_TASKS` и др.

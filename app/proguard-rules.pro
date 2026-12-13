@@ -46,10 +46,12 @@
     public <init>();
 }
 
-# Keep ServiceConnection subclasses
--keep class com.android.launcher9.RadioController$1 { *; }
--keep class com.android.launcher9.BtController$1 { *; }
--keep class com.android.launcher9.SourceController$1 { *; }
+# ServiceConnection callbacks are invoked by the framework, not by name/reflection.
+# Kotlin 2.x names these anonymous classes $connection$1, so keep by interface, not by $1.
+-keepclassmembers class * implements android.content.ServiceConnection {
+    public void onServiceConnected(android.content.ComponentName, android.os.IBinder);
+    public void onServiceDisconnected(android.content.ComponentName);
+}
 
 # Keep coroutines and kotlin reflections used by launcher
 -keep class kotlinx.coroutines.** { *; }
