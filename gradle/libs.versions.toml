@@ -1,0 +1,24 @@
+# Единый источник версий и зависимостей (Gradle version catalog).
+# Версии зафиксированы под compileSdk 37 / AGP 9.5.3 / встроенный Kotlin 2.2.10.
+
+[versions]
+agp = "9.5.3"
+appcompat = "1.8.0"
+constraintlayout = "2.2.2"
+coreKtx = "1.19.1"
+material = "1.14.0"
+recyclerview = "1.4.0"
+viewpager2 = "1.1.0"
+coroutines = "1.11.0"
+
+[libraries]
+androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "appcompat" }
+androidx-constraintlayout = { module = "androidx.constraintlayout:constraintlayout", version.ref = "constraintlayout" }
+androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
+androidx-recyclerview = { module = "androidx.recyclerview:recyclerview", version.ref = "recyclerview" }
+androidx-viewpager2 = { module = "androidx.viewpager2:viewpager2", version.ref = "viewpager2" }
+kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+material = { module = "com.google.android.material:material", version.ref = "material" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }

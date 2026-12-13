@@ -30,7 +30,7 @@ function Invoke-Adb {
 
 if (-not $SkipBuild) {
     Write-Host "==> Сборка $task"
-    & .\gradlew.bat $task --no-daemon
+    & .\gradlew.bat $task
     if ($LASTEXITCODE -ne 0) { throw "Gradle $task завершился с ошибкой" }
 }
 
