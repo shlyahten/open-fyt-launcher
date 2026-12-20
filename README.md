@@ -9,6 +9,24 @@
   - Штатный `com.android.launcher8`: **141 200 КБ** (с 309 Views, `SwapPss 65 283 КБ`, см. `session3/stock_launcher8/l8_meminfo.txt`); базовый замер `session1` — 122 373 КБ.
   - `com.android.launcher9`: ~38.4–55.6 МБ (~147 Views, 1 Activity) в зависимости от активных карточек/обложек.
 
+## Скриншоты
+
+![Главный экран open-fyt-launcher с обложкой трека и FM-радио](docs/screenshots/home-album-art.png)
+
+*Снято на реальном ГУ Teyes CC3 (2000×1200@160), сборка v7: карточка музыки с обложкой, FM-радио с логотипом станции, док избранных приложений и верхняя панель статуса/громкости.*
+
+## Релизы и APK
+
+Готовые подписанные release APK публикуются в разделе **[GitHub Releases](https://github.com/shlyahten/open-fyt-launcher/releases)** (в сам git-репозиторий `.apk` не коммитятся).
+
+- Подпись: AOSP platform key (`SHA-256: c8a2e9bccf597c2fb6dc66bee293fc13f2fc47ec77bc6b2b0d52c11f51192ab8`), требуется `android:sharedUserId="android.uid.system"`.
+- После установки поверх системного раздела обязательно вернуть HOME и системный whitelist:
+  ```bash
+  adb shell cmd package set-home-activity com.android.launcher9/.LauncherActivity
+  adb shell su -c "setprop persist.lsec.launcher com.android.launcher9"
+  adb shell input keyevent 3
+  ```
+
 ---
 
 ## Стек и сборка (Windows, диск `D:`)
