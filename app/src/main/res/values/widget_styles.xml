@@ -1,22 +1,60 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Карточки: плоские M3-filled с тонкой обводкой. -->
+    <!-- Тональные M3 Expressive карточки: полупрозрачные, без жёстких 1px обводок. -->
     <style name="Widget.Launcher9.Card" parent="Widget.Material3.CardView.Filled">
-        <item name="cardBackgroundColor">@color/aa_surface</item>
+        <item name="cardBackgroundColor">@color/aa_surface_container</item>
         <item name="cardCornerRadius">@dimen/corner_card</item>
         <item name="cardElevation">0px</item>
         <item name="cardUseCompatPadding">false</item>
         <item name="cardPreventCornerOverlap">false</item>
-        <item name="strokeWidth">@dimen/stroke_width</item>
-        <item name="strokeColor">@color/aa_outline</item>
+        <item name="strokeWidth">0px</item>
         <item name="rippleColor">@color/ripple_light</item>
     </style>
 
     <style name="Widget.Launcher9.Card.High" parent="Widget.Launcher9.Card">
-        <item name="cardBackgroundColor">@color/aa_surface_container</item>
+        <item name="cardBackgroundColor">@color/aa_surface_container_high</item>
     </style>
 
-    <!-- Кнопки с фиксированными px-размерами: гасим Material-инсеты. -->
+    <!-- Базовая M3 Expressive иконочная кнопка без инсетов (точные px-габариты). -->
+    <style name="Widget.Launcher9.IconButton" parent="Widget.Material3.Button.IconButton.Filled.Tonal">
+        <item name="android:minWidth">0px</item>
+        <item name="android:minHeight">0px</item>
+        <item name="android:insetTop">0px</item>
+        <item name="android:insetBottom">0px</item>
+        <item name="android:insetLeft">0px</item>
+        <item name="android:insetRight">0px</item>
+        <item name="android:padding">0px</item>
+        <item name="iconGravity">textStart</item>
+        <item name="iconPadding">0px</item>
+        <item name="iconSize">36px</item>
+        <item name="iconTint">@color/aa_on_surface</item>
+        <item name="backgroundTint">@color/aa_surface_container_highest</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Launcher9.Circle</item>
+        <item name="rippleColor">@color/ripple_light</item>
+    </style>
+
+    <!-- Акцентная тональная кнопка на Navigation Rail (Apps, Nav). -->
+    <style name="Widget.Launcher9.IconButton.PrimaryTonal" parent="Widget.Launcher9.IconButton">
+        <item name="backgroundTint">@color/aa_secondary_container</item>
+        <item name="iconTint">@color/aa_on_secondary_container</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Launcher9.Squircle</item>
+    </style>
+
+    <!-- Главная кнопка действия (Play / Pause / Back) — скёркл в паузе, круг при воспроизведении. -->
+    <style name="Widget.Launcher9.IconButton.Accent" parent="Widget.Launcher9.IconButton">
+        <item name="backgroundTint">@color/aa_primary_container</item>
+        <item name="iconTint">@color/aa_on_primary_container</item>
+        <item name="iconSize">42px</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Launcher9.Squircle</item>
+    </style>
+
+    <!-- Плавающая кнопка поверх обложки (BT / Cloud / Prev / Next в cardMusic). -->
+    <style name="Widget.Launcher9.IconButton.Floating" parent="Widget.Launcher9.IconButton">
+        <item name="backgroundTint">@color/aa_surface_container_high</item>
+        <item name="iconTint">@color/aa_on_surface</item>
+    </style>
+
+    <!-- Кнопки с текстом (Settings, Wallpaper, Overview). -->
     <style name="Widget.Launcher9.Button" parent="Widget.Material3.Button">
         <item name="android:minWidth">0px</item>
         <item name="android:minHeight">0px</item>
@@ -27,12 +65,12 @@
         <item name="android:textAppearance">@style/TextAppearance.Launcher9.Label</item>
         <item name="backgroundTint">@color/aa_primary</item>
         <item name="android:textColor">@color/aa_on_primary</item>
-        <item name="cornerRadius">@dimen/corner_button</item>
+        <item name="cornerRadius">@dimen/corner_pill</item>
     </style>
 
     <style name="Widget.Launcher9.Button.Tonal" parent="Widget.Launcher9.Button">
-        <item name="backgroundTint">@color/aa_surface_container_high</item>
-        <item name="android:textColor">@color/aa_on_surface</item>
+        <item name="backgroundTint">@color/aa_secondary_container</item>
+        <item name="android:textColor">@color/aa_on_secondary_container</item>
     </style>
 
     <style name="Widget.Launcher9.Button.Text" parent="Widget.Material3.Button.TextButton">
@@ -43,11 +81,25 @@
         <item name="android:paddingStart">20px</item>
         <item name="android:paddingEnd">20px</item>
         <item name="android:textAppearance">@style/TextAppearance.Launcher9.Label</item>
-        <item name="android:textColor">@color/aa_primary_container</item>
+        <item name="android:textColor">@color/aa_primary</item>
     </style>
 
-    <!-- Пункты меню PiP: иконка сверху, текст снизу. -->
-    <style name="Widget.Launcher9.MenuButton" parent="Widget.Material3.Button.TextButton">
+    <!-- Компактная кнопка сегментированного переключателя FM | Online. -->
+    <style name="Widget.Launcher9.RadioSegment" parent="Widget.Material3.Button.TonalButton">
+        <item name="android:minWidth">0px</item>
+        <item name="android:minHeight">0px</item>
+        <item name="android:insetTop">0px</item>
+        <item name="android:insetBottom">0px</item>
+        <item name="android:insetLeft">0px</item>
+        <item name="android:insetRight">0px</item>
+        <item name="android:paddingStart">18px</item>
+        <item name="android:paddingEnd">18px</item>
+        <item name="android:textAppearance">@style/TextAppearance.Launcher9.Caption</item>
+        <item name="android:textAllCaps">false</item>
+    </style>
+
+    <!-- Пункты меню PiP-слотов: squircle, иконка сверху, текст снизу. -->
+    <style name="Widget.Launcher9.MenuButton" parent="Widget.Material3.Button.TonalButton">
         <item name="android:minWidth">0px</item>
         <item name="android:minHeight">0px</item>
         <item name="android:insetTop">0px</item>
@@ -56,7 +108,7 @@
         <item name="android:gravity">center</item>
         <item name="android:textAppearance">@style/TextAppearance.Launcher9.Label</item>
         <item name="android:textColor">@color/aa_on_surface</item>
-        <item name="backgroundTint">@color/aa_surface_container</item>
+        <item name="backgroundTint">@color/aa_surface_container_highest</item>
         <item name="cornerRadius">@dimen/corner_card</item>
         <item name="iconGravity">textTop</item>
         <item name="iconSize">44px</item>
@@ -71,6 +123,36 @@
         <item name="iconTint">@color/aa_on_primary_container</item>
     </style>
 
+    <!-- M3 Expressive волнистый индикатор прогресса (амплитуда 5px заметна на 2000x1200, гасится в 0 на паузе). -->
+    <style name="Widget.Launcher9.Progress.Wavy" parent="Widget.Material3.LinearProgressIndicator">
+        <item name="trackThickness">6px</item>
+        <item name="trackCornerRadius">3px</item>
+        <item name="indicatorTrackGapSize">4px</item>
+        <item name="trackStopIndicatorSize">4px</item>
+        <item name="wavelength">40px</item>
+        <item name="waveAmplitude">5px</item>
+        <item name="waveSpeed">30px</item>
+        <item name="waveAmplitudeRampProgressMin">0.02</item>
+        <item name="waveAmplitudeRampProgressMax">0.98</item>
+        <item name="indicatorColor">@color/aa_primary</item>
+        <item name="trackColor">#38E6EBF2</item>
+    </style>
+
+    <!-- M3 Pill SearchBar для App Drawer. -->
+    <style name="Widget.Launcher9.SearchInput" parent="Widget.Material3.TextInputLayout.FilledBox">
+        <item name="boxBackgroundColor">@color/aa_surface_container_high</item>
+        <item name="boxStrokeWidth">0px</item>
+        <item name="boxStrokeWidthFocused">0px</item>
+        <item name="boxCornerRadiusTopStart">@dimen/corner_pill</item>
+        <item name="boxCornerRadiusTopEnd">@dimen/corner_pill</item>
+        <item name="boxCornerRadiusBottomStart">@dimen/corner_pill</item>
+        <item name="boxCornerRadiusBottomEnd">@dimen/corner_pill</item>
+        <item name="hintEnabled">false</item>
+        <item name="startIconDrawable">@drawable/ic_search</item>
+        <item name="startIconTint">@color/aa_on_surface_variant</item>
+    </style>
+
+    <!-- TextInputLayout для настроек (M3 Outlined с выразительными скруглениями). -->
     <style name="Widget.Launcher9.TextInput" parent="Widget.Material3.TextInputLayout.OutlinedBox">
         <item name="boxCornerRadiusTopStart">@dimen/corner_chip</item>
         <item name="boxCornerRadiusTopEnd">@dimen/corner_chip</item>

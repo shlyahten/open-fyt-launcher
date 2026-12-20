@@ -1,23 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="ShapeAppearance.Launcher9.Card" parent="ShapeAppearance.Material3.Corner.Large">
+    <style name="ShapeAppearance.Launcher9.Card" parent="ShapeAppearance.Material3.Corner.ExtraLarge">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">@dimen/corner_card</item>
     </style>
 
-    <style name="ShapeAppearance.Launcher9.Button" parent="ShapeAppearance.Material3.Corner.Full">
+    <style name="ShapeAppearance.Launcher9.Squircle" parent="ShapeAppearance.Material3.Corner.Large">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">@dimen/corner_button</item>
-    </style>
-
-    <style name="ShapeAppearance.Launcher9.Chip" parent="ShapeAppearance.Material3.Corner.Medium">
-        <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">@dimen/corner_chip</item>
+        <item name="cornerSize">@dimen/corner_squircle</item>
     </style>
 
     <style name="ShapeAppearance.Launcher9.Icon" parent="ShapeAppearance.Material3.Corner.Medium">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">14px</item>
+        <item name="cornerSize">20px</item>
     </style>
 
     <style name="ShapeAppearance.Launcher9.Circle" parent="ShapeAppearance.Material3.Corner.Full">

@@ -1,54 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Точная геометрия 2000x1200 (px), см. ANALYSIS.md §2.2.
-         В этой прошивке приложения рендерятся в mdpi-compat (1dp = 1px), поэтому используем px.
-         Эти значения НЕ менять: к ним привязан MPIP-стек и оверлеи FYT. -->
+    <!-- Геометрия 2000x1200 (px, в compat-режиме 1dp = 1px):
+         верхний ряд выровнен по y=126 и h=688 (393dp < 400dp, чтобы навигатор не включал
+         боковую панель поиска); нижний ряд компактный (y=852, h=310);
+         границы MPIP-стека и мини-окна камеры синхронизируются из pipContainer. -->
     <dimen name="hotseat_width">214px</dimen>
     <dimen name="music_left">272px</dimen>
-    <dimen name="music_top">132px</dimen>
+    <dimen name="music_top">126px</dimen>
     <dimen name="music_width">504px</dimen>
-    <dimen name="music_height">632px</dimen>
+    <dimen name="music_height">688px</dimen>
     <dimen name="pip_left">822px</dimen>
-    <dimen name="pip_top">130px</dimen>
+    <dimen name="pip_top">126px</dimen>
     <dimen name="pip_width">1144px</dimen>
-    <dimen name="pip_height">636px</dimen>
-    <dimen name="bottom_top">808px</dimen>
+    <dimen name="pip_height">688px</dimen>
+    <dimen name="bottom_top">852px</dimen>
     <dimen name="apps_left">272px</dimen>
     <dimen name="apps_width">961px</dimen>
-    <dimen name="bottom_height">342px</dimen>
+    <dimen name="bottom_height">310px</dimen>
     <dimen name="radio_left">1282px</dimen>
-    <dimen name="radio_width">685px</dimen>
-    <dimen name="clock_top">120px</dimen>
-    <dimen name="signal_top">202px</dimen>
-    <dimen name="btn_apps_top">328px</dimen>
-    <dimen name="btn_settings_top">542px</dimen>
-    <dimen name="btn_pip_top">756px</dimen>
-    <dimen name="btn_navi_top">1104px</dimen>
-    <dimen name="btn_size">214px</dimen>
-    <dimen name="btn_navi_height">96px</dimen>
-    <dimen name="topbar_left">1150px</dimen>
-    <dimen name="topbar_width">850px</dimen>
-    <dimen name="topbar_height">100px</dimen>
+    <dimen name="radio_width">684px</dimen>
     <dimen name="icon_size">162px</dimen>
+    <dimen name="dock_icon_size">152px</dimen>
     <dimen name="dock_item_width">180px</dimen>
-    <dimen name="media_btn">136px</dimen>
-    <dimen name="card_radius">24px</dimen>
 
-    <!-- Material 3 tokens (геометрию зон не затрагивают). -->
-    <dimen name="corner_card">24px</dimen>
-    <dimen name="corner_button">20px</dimen>
-    <dimen name="corner_chip">16px</dimen>
-    <dimen name="stroke_width">1px</dimen>
+    <!-- Material 3 Expressive tokens (геометрию зон не затрагивают). -->
+    <dimen name="corner_card">30px</dimen>
+    <dimen name="corner_squircle">22px</dimen>
+    <dimen name="corner_button">26px</dimen>
+    <dimen name="corner_chip">18px</dimen>
+    <dimen name="corner_pill">48px</dimen>
+    <dimen name="stroke_width">0px</dimen>
     <dimen name="touch_min">96px</dimen>
-    <dimen name="icon_24">24px</dimen>
-    <dimen name="icon_32">32px</dimen>
-    <dimen name="space_8">8px</dimen>
-    <dimen name="space_16">16px</dimen>
-    <dimen name="space_24">24px</dimen>
-    <dimen name="space_32">32px</dimen>
-    <dimen name="text_display">54px</dimen>
-    <dimen name="text_headline">40px</dimen>
-    <dimen name="text_title">30px</dimen>
+    <dimen name="text_display">56px</dimen>
+    <dimen name="text_headline">44px</dimen>
+    <dimen name="text_title">32px</dimen>
     <dimen name="text_body">24px</dimen>
     <dimen name="text_label">20px</dimen>
     <dimen name="text_caption">18px</dimen>

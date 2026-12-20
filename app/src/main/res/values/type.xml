@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Типографика: Roboto (системный), px-размеры под density 1.0. -->
-    <style name="TextAppearance.Launcher9.Display" parent="TextAppearance.Material3.HeadlineLarge">
+    <!-- Material 3 Expressive Типографика (px под density 1.0, tabular digits для таймеров и частот). -->
+    <style name="TextAppearance.Launcher9.Display" parent="TextAppearance.Material3.DisplaySmall">
         <item name="android:textSize">@dimen/text_display</item>
         <item name="android:textColor">@color/aa_on_surface</item>
-        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textStyle">bold</item>
-        <item name="android:letterSpacing">0.0</item>
+        <item name="android:letterSpacing">-0.015</item>
+        <item name="android:fontFeatureSettings">tnum</item>
     </style>
 
     <style name="TextAppearance.Launcher9.Headline" parent="TextAppearance.Material3.HeadlineMedium">
@@ -14,7 +15,8 @@
         <item name="android:textColor">@color/aa_on_surface</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textStyle">bold</item>
-        <item name="android:letterSpacing">0.0</item>
+        <item name="android:letterSpacing">-0.01</item>
+        <item name="android:fontFeatureSettings">tnum</item>
     </style>
 
     <style name="TextAppearance.Launcher9.Title" parent="TextAppearance.Material3.TitleLarge">
@@ -29,7 +31,7 @@
         <item name="android:textSize">@dimen/text_body</item>
         <item name="android:textColor">@color/aa_on_surface</item>
         <item name="android:fontFamily">sans-serif</item>
-        <item name="android:letterSpacing">0.0</item>
+        <item name="android:letterSpacing">0.005</item>
     </style>
 
     <style name="TextAppearance.Launcher9.Body.Secondary" parent="TextAppearance.Launcher9.Body">
@@ -40,7 +42,8 @@
         <item name="android:textSize">@dimen/text_label</item>
         <item name="android:textColor">@color/aa_on_surface</item>
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:letterSpacing">0.0</item>
+        <item name="android:letterSpacing">0.01</item>
+        <item name="android:fontFeatureSettings">tnum</item>
     </style>
 
     <style name="TextAppearance.Launcher9.Label.Secondary" parent="TextAppearance.Launcher9.Label">
@@ -50,7 +53,8 @@
     <style name="TextAppearance.Launcher9.Caption" parent="TextAppearance.Material3.LabelMedium">
         <item name="android:textSize">@dimen/text_caption</item>
         <item name="android:textColor">@color/aa_on_surface_variant</item>
-        <item name="android:fontFamily">sans-serif</item>
-        <item name="android:letterSpacing">0.0</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.015</item>
+        <item name="android:fontFeatureSettings">tnum</item>
     </style>
 </resources>

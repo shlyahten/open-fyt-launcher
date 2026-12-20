@@ -15,6 +15,13 @@ object FytBus {
 object FytRadio {
     const val ACTION = FytBus.RADIO
     const val INDEX = 1
+    const val PROP_RADIO_TYPE = "sys.fyt.radio_type"
+
+    object Power {
+        const val OFF = 0
+        const val ON = 1
+        const val TOGGLE = 2
+    }
 
     object Cmd {
         const val NEXT_CHANNEL = 0
@@ -110,10 +117,12 @@ object FytBt {
     }
 
     object Cb {
-        const val DEVICE_NAME = 0
-        const val LOCAL_NAME = 1
-        const val TITLE = 6
-        const val ARTIST = 7
+        /** Verified on C1313e.java & live GU (com.syu.ms Blink): 0=title, 1=artist, 2=duration(ms), 6=remote MAC, 7=device name, 28=position(ms). */
+        const val TITLE = 0
+        const val ARTIST = 1
+        const val DURATION_MS = 2
+        const val REMOTE_ADDRESS = 6
+        const val DEVICE_NAME = 7
         const val PHONE_NUMBER = 8
         const val PHONE_STATE = 9
         const val CALL_SECONDS = 12
@@ -123,7 +132,7 @@ object FytBt {
         const val DURATION_SEC = 20
         const val REMAIN_MS = 21
         const val ALBUM = 26
-        const val POSITION = 28
+        const val POSITION_MS = 28
         const val MIC_SENS_1 = 31
         const val MIC_SENS_2 = 32
         const val VOLUME = 33
@@ -135,12 +144,17 @@ object FytMain {
     const val ACTION = FytBus.MAIN
     const val INDEX = 0
     const val CMD_APP_ID = 0
+    /** Команда `BinderC2583i` case 9 -> `C2578d.m9252m2`: задаёт пакет навигатора и `persist.sys.navi.packagename`. */
+    const val CMD_NAVI_PKG = 9
     const val CB_APP_ID = 0
+    const val CB_NAVI_PKG = 28
     const val CB_MEDIA_KEY = 37
     const val CB_SWC_CUSTOM = 60
     const val CB_CARLINK = 113
 
     object AppId {
+        /** 0 = APP_ID_NULL (idle / no active native FYT source). */
+        const val NONE = 0
         const val CARLINK = 0
         const val RADIO = 1
         const val BT_PHONE = 2
@@ -164,16 +178,39 @@ object FytSound {
     const val MAX_VOLUME = 36
 
     object Cmd {
-        /** 0..MAX_VOLUME — абсолютная громкость; -1/-2 — шаг вверх/вниз; -5 — mute. */
+        /**
+         * Команды `BinderC2645i` (`case 0` -> `C2643g.m9780w0`):
+         * `0..MAX_VOLUME` — громкость; `-1/-2` — шаг вверх/вниз;
+         * `-3` — mute, `-4` — unmute, `-5` — toggle mute (`cmd 7` в прошивке НЕ mute).
+         */
         const val VOLUME = 0
-        /** 0/1 — выключить/включить mute, 2 — toggle. */
-        const val MUTE = 7
+        const val MUTE_STEP_UP = -1
+        const val MUTE_STEP_DOWN = -2
+        const val MUTE_ON = -3
+        const val MUTE_OFF = -4
+        const val MUTE_TOGGLE = -5
     }
 
     object Cb {
         const val VOLUME = 2
         const val MUTE = 13
     }
+}
+
+/** Контракт онлайн-радио `com.syu.onlineradio` (CONTRACTS_EXTENDED.md §4–5). */
+object FytOnlineRadio {
+    const val PKG = "com.syu.onlineradio"
+    const val ACTION_DATA = "com.syu.onlineradio.data"
+    const val ACTION_MESSAGE = "com.syu.onlineradio.message"
+    const val ACTION_NEXT = "com.syu.onlineradio.next"
+    const val ACTION_PLAY_PAUSE = "com.syu.onlineradio.playpause"
+    const val ACTION_PREV = "com.syu.onlineradio.prev"
+
+    const val EXTRA_TITLE = "title"
+    const val EXTRA_AUTHOR = "author"
+    const val EXTRA_COVER = "cover"
+    const val EXTRA_IS_PLAY = "isPlay"
+    const val EXTRA_MESSAGE = "message"
 }
 
 

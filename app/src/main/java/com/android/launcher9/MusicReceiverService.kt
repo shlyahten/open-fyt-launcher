@@ -30,6 +30,12 @@ class MusicReceiverService : Service() {
         const val ACTION_WIFI = "com.fyt.launcher.systemui.wifi"
         const val ACTION_BT = "com.fyt.launcher.systemui.bt"
         const val ACTION_BT_BATTERY = "com.fyt.launcher.systemui.bt.battery"
+
+        /** Разрешённые к обработке и ретрансляции actions (защита от произвольного action). */
+        private val ALLOWED_ACTIONS = setOf(
+            ACTION_MUSIC, ACTION_SPOTIFY, ACTION_SPOTIFY_PKG,
+            ACTION_SIGNAL, ACTION_WEATHER, ACTION_WIFI, ACTION_BT, ACTION_BT_BATTERY,
+        )
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -40,6 +46,12 @@ class MusicReceiverService : Service() {
     }
 
     private fun handleIntent(intent: Intent) {
+        // Whitelist: чужой action не должен ни менять состояние, ни уходить дальше
+        // в SystemUI через relayToSystemUi().
+        if (intent.action !in ALLOWED_ACTIONS) {
+            Log.d(TAG, "ignored action ${intent.action}")
+            return
+        }
         when (intent.action) {
             ACTION_MUSIC, ACTION_SPOTIFY -> handleMusic(intent)
             ACTION_SPOTIFY_PKG -> {
@@ -53,9 +65,7 @@ class MusicReceiverService : Service() {
             ACTION_SIGNAL -> updateFrom(intent, "signal", "state") { v ->
                 SystemUiState.update { it.copy(signal = v) }
             }
-            ACTION_WEATHER -> updateFrom(
-                intent, "weather", "temp", "temperature", "text", "city"
-            ) { v -> SystemUiState.update { it.copy(weather = v) } }
+            ACTION_WEATHER -> { /* Погода на топ-баре отключена, но ретрансляция в SystemUI ниже сохраняется. */ }
             ACTION_WIFI -> updateFrom(intent, "wifi", "ssid", "state") { v ->
                 SystemUiState.update { it.copy(wifi = v) }
             }
@@ -78,19 +88,27 @@ class MusicReceiverService : Service() {
 
     private fun handleMusic(intent: Intent) {
         val cur = MediaState.info.value
+        val nextTitle = intent.getStringExtra("title").clean()
+        val sameTrack = nextTitle == cur.title
         val path = intent.getStringExtra("play_path")
             ?.takeIf { it.isNotBlank() && it != "/$PLACEHOLDER" }
-        // Не теряем источник/обложку, если шина прислала только новый трек.
+        // Шина шлёт апдейты каждые ~500 мс: сохраняем кэш NLS-обложки как fallback,
+        // если play_path ещё не обновился или записан в ID3-контейнере.
+        val now = android.os.SystemClock.elapsedRealtime()
+        val candidate = cur.copy(
+            title = nextTitle,
+            artist = intent.getStringExtra("play_artist").clean(),
+            playing = intent.getBooleanExtra("play_state", false),
+            positionMs = intent.getLongExtra("play_cur", 0L),
+            durationMs = intent.getLongExtra("play_total", 0L),
+            albumArtPath = path ?: if (sameTrack) cur.albumArtPath else null,
+            albumArtKey = if (sameTrack) cur.albumArtKey else null,
+            positionUpdatedElapsedMs = now,
+            playbackSpeed = 1f,
+        )
+        val (reconciledPos, reconciledAt) = reconcilePlaybackPosition(cur, candidate, now)
         MediaState.update(
-            cur.copy(
-                title = intent.getStringExtra("title").clean(),
-                artist = intent.getStringExtra("play_artist").clean(),
-                playing = intent.getBooleanExtra("play_state", false),
-                positionMs = intent.getLongExtra("play_cur", 0L),
-                durationMs = intent.getLongExtra("play_total", 0L),
-                albumArtPath = path ?: cur.albumArtPath,
-                albumArtKey = if (path != null) null else cur.albumArtKey
-            )
+            candidate.copy(positionMs = reconciledPos, positionUpdatedElapsedMs = reconciledAt)
         )
     }
 

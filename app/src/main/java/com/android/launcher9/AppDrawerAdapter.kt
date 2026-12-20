@@ -1,5 +1,6 @@
 package com.android.launcher9
 
+import android.annotation.SuppressLint
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -34,6 +35,14 @@ class AppDrawerAdapter(
     data class AppEntry(val pkg: String, val label: String)
 
     private var all: List<AppEntry> = emptyList()
+    private var themePalette: M3ColorPalette? = null
+
+    @SuppressLint("NotifyDataSetChanged")
+    fun updateThemePalette(palette: M3ColorPalette) {
+        val changed = themePalette?.onSurface != palette.onSurface
+        themePalette = palette
+        if (changed) notifyDataSetChanged()
+    }
 
     inner class Holder(view: View) : RecyclerView.ViewHolder(view) {
         val icon: ImageView = view.findViewById(R.id.ivDrawerIcon)
@@ -69,6 +78,14 @@ class AppDrawerAdapter(
         val entry = getItem(position)
         holder.iconJob?.cancel()
         holder.label.text = entry.label
+        val p = themePalette
+        if (p != null) {
+            M3ThemeEngine.applyAppIconStyle(holder.icon, holder.label, themed = false, p)
+        } else {
+            holder.icon.setPadding(0, 0, 0, 0)
+            holder.icon.background = null
+            holder.icon.clearColorFilter()
+        }
         holder.icon.setImageDrawable(null)
         holder.icon.tag = entry.pkg
         holder.itemView.setOnClickListener { onClick(entry) }

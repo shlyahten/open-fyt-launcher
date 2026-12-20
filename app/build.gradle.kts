@@ -10,8 +10,8 @@ android {
         applicationId = "com.android.launcher9"
         minSdk = 24
         targetSdk = 34
-        versionCode = 5
-        versionName = "0.4.0"
+        versionCode = 9
+        versionName = "0.6.1"
     }
 
     signingConfigs {
@@ -32,6 +32,7 @@ android {
         }
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = signingConfigs.getByName("platform")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
@@ -57,9 +58,9 @@ dependencies {
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.recyclerview)
-    implementation(libs.androidx.viewpager2)
     implementation(libs.kotlinx.coroutines.android)
     // Material 3 (официальная AndroidX-библиотека): карточки, кнопки, слайдер,
     // прогресс, чипы, TextInputLayout, MaterialSwitch, ShapeableImageView.
     implementation(libs.material)
+    testImplementation(libs.junit)
 }

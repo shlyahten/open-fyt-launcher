@@ -68,9 +68,4 @@ object DockPrefs {
 
     /** Экспорт конфигурации одной строкой (для SettingsActivity/буфера обмена). */
     fun exportConfig(context: Context): String = load(context).joinToString(",")
-
-    fun importConfig(context: Context, csv: String) {
-        val parsed = csv.split(',').map { it.trim() }.filter { it.isNotBlank() }
-        if (parsed.isNotEmpty()) save(context, parsed)
-    }
 }

@@ -4,15 +4,32 @@
     <string name="apps">Приложения</string>
     <string name="radio">Радио</string>
     <string name="pip_idle">PiP не запущен</string>
-    <string name="pip_hint">нажмите, чтобы открыть</string>
-    <string name="settings">Настройки</string>
-    <string name="navi">Навигация</string>
-    <string name="apps_button">Приложения</string>
-    <string name="pip_button">PIP</string>
+    <string name="pip_waiting_title">Загрузка окна PiP…</string>
+    <string name="pip_waiting_hint">Подождите автоматического запуска или нажмите здесь, чтобы открыть</string>
+    <string name="pip_idle_title">Окно PiP не активно</string>
+    <string name="pip_idle_hint">Нажмите здесь для запуска или выберите приложение в меню PiP слева</string>
+    <string name="dock_add_slot">Добавить</string>
     <string name="freq_placeholder">101.40</string>
+
+    <!-- Плейсхолдеры эталонного макета: код перезаписывает их живыми данными
+         (MediaState/SystemUiState), значения нужны только
+         чтобы preview и первый кадр не были пустыми. -->
+    <string name="placeholder_time">17:06</string>
+    <string name="placeholder_date">ПН 10.12</string>
+    <string name="placeholder_network">4G</string>
+    <string name="placeholder_track">Музыка не играет</string>
+    <string name="placeholder_artist">Нажмите Play для запуска</string>
+    <string name="placeholder_position">0:00</string>
+    <string name="placeholder_volume">7</string>
+    <string name="placeholder_temp">39</string>
+
+    <!-- Слоты PiP в activity_settings.xml (editable-подсказки). -->
+    <string name="slot_key_map">map</string>
+    <string name="slot_key_drive">drive</string>
+    <string name="slot_key_lmt">lmt</string>
+    <string name="slot_key_dvr">dvr</string>
     <string name="fm">FM</string>
     <string name="play">Играть</string>
-    <string name="pause">Пауза</string>
     <string name="next">Следующий</string>
     <string name="prev">Предыдущий</string>
     <string name="pip_slot_map">Карта</string>
@@ -20,20 +37,17 @@
     <string name="pip_slot_lmt">LMT</string>
     <string name="pip_slot_dvr">DVR</string>
     <string name="pip_slot_pip">PIP</string>
-    <string name="bt_menu_navi">Нави</string>
-    <string name="bt_menu_phone">Тел.</string>
-    <string name="bt_menu_book">Книга</string>
-    <string name="bt_menu_music">Музыка</string>
-    <string name="bt_menu_dial">Набор</string>
     <string name="pip_choose_app">Выберите приложение для слота</string>
-    <string name="pip_slot_pick_hint">Долгое нажатие — выбрать приложение</string>
     <string name="bt_audio">BT-аудио</string>
+    <string name="bt_connect_phone">Подключите телефон</string>
+    <string name="bt_short">BT</string>
+    <string name="dash_placeholder">—</string>
     <string name="online_radio">Онлайн-радио</string>
-    <string name="stereo">STEREO</string>
+    <string name="online_badge">Online</string>
+    <string name="online_idle">Ожидание трансляции</string>
+    <string name="stop">Стоп</string>
     <string name="drawer_search_hint">Поиск приложений…</string>
-    <string name="widget_page_hint">Долгое нажатие — добавить виджет</string>
     <string name="overview_wallpaper">Обои</string>
-    <string name="overview_widget">Виджет</string>
     <string name="overview_settings">Настройки</string>
     <string name="menu_pin_dock">Закрепить в док</string>
     <string name="menu_assign_pip">Назначить в PiP</string>
@@ -44,11 +58,19 @@
     <string name="menu_add_dock">Добавить приложение</string>
     <string name="menu_move_left">Сдвинуть влево</string>
     <string name="menu_move_right">Сдвинуть вправо</string>
+    <string name="music_choose_player">Выберите плеер</string>
+    <string name="music_other_player">Другое приложение…</string>
+    <string name="wallpaper_choose">Выбор обоев</string>
+    <string name="wallpaper_pick_image">Мои фото…</string>
+    <string name="wallpaper_done">Готово</string>
+    <string name="wallpaper_custom">Своё фото</string>
+    <string name="wallpaper_applied">Обои обновлены</string>
     <string name="settings_title">Настройки Launcher9</string>
-    <string name="settings_pip_main">Основной PiP-пакет</string>
+    <string name="settings_pip_main">Навигатор по умолчанию (PiP и кнопка руля)</string>
+    <string name="settings_pick_app">Выбрать…</string>
     <string name="settings_pip_slots">Пакеты слотов PiP (map / drive / lmt / dvr)</string>
     <string name="settings_auto_pip">Автозапуск PiP при возврате на HOME</string>
-    <string name="settings_weather">Показывать погоду</string>
+    <string name="settings_themed_drawer_icons">Единая подложка иконок на главном экране</string>
     <string name="settings_apply">Применить</string>
     <string name="settings_dock">Закреплённые приложения дока</string>
     <string name="settings_export_dock">Экспорт конфигурации дока</string>
@@ -57,29 +79,17 @@
     <!-- Content descriptions для векторных иконок (Material-стиль, без эмодзи). -->
     <string name="cd_apps">Приложения</string>
     <string name="cd_settings">Настройки</string>
-    <string name="cd_equalizer">Эквалайзер</string>
     <string name="cd_navi">Навигация</string>
     <string name="cd_pip">PiP</string>
     <string name="cd_back">Назад</string>
     <string name="cd_radio">Радио</string>
     <string name="cd_bt">Bluetooth</string>
-    <string name="cd_cloud">Облачная музыка</string>
-    <string name="cd_spotify">Spotify</string>
-    <string name="cd_yandex_music">Яндекс.Музыка</string>
+    <string name="cd_cloud">Выбор плеера</string>
+    <string name="player_yandex_music">Яндекс.Музыка</string>
+    <string name="player_spotify">Spotify</string>
+    <string name="player_poweramp">Poweramp</string>
+    <string name="player_stock">Штатный плеер</string>
     <string name="cd_music">Музыка</string>
-    <string name="cd_volume">Громкость</string>
     <string name="cd_volume_expand">Показать громкость</string>
     <string name="cd_close">Закрыть</string>
-    <string name="cd_search">Поиск</string>
-    <string name="cd_weather">Погода</string>
-    <string name="cd_wifi">Wi-Fi</string>
-    <string name="cd_signal">Сеть</string>
-    <string name="cd_battery">Батарея</string>
-    <string name="cd_map">Карта</string>
-    <string name="cd_drive">Drive</string>
-    <string name="cd_lmt">LMT</string>
-    <string name="cd_dvr">DVR</string>
-    <string name="cd_phone">Телефон</string>
-    <string name="cd_book">Телефонная книга</string>
-    <string name="cd_dial">Набор номера</string>
 </resources>

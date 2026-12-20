@@ -21,9 +21,11 @@
 -keep class com.android.launcher9.BootReceiver { *; }
 
 # Keep AIDL client controllers (critical for com.syu.ms communication)
+-keep class com.android.launcher9.FytModuleClient { *; }
 -keep class com.android.launcher9.MpipController { *; }
 -keep class com.android.launcher9.RadioController { *; }
 -keep class com.android.launcher9.BtController { *; }
+-keep class com.android.launcher9.SoundController { *; }
 -keep class com.android.launcher9.SourceController { *; }
 -keep class android.app.ActivityManager {
     android.app.IActivityManager getService();

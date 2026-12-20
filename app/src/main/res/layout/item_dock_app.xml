@@ -3,25 +3,23 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="@dimen/dock_item_width"
     android:layout_height="match_parent"
-    android:background="?attr/selectableItemBackground"
+    android:background="?attr/selectableItemBackgroundBorderless"
     android:clickable="true"
     android:focusable="true"
-    android:gravity="center_horizontal"
+    android:gravity="center"
     android:orientation="vertical"
-    android:padding="4px">
+    android:paddingStart="8px"
+    android:paddingEnd="8px">
 
     <FrameLayout
-        android:layout_width="@dimen/icon_size"
-        android:layout_height="@dimen/icon_size"
-        android:layout_marginTop="14px"
-        android:gravity="center">
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content">
 
         <com.google.android.material.imageview.ShapeableImageView
             android:id="@+id/ivDockIcon"
-            android:layout_width="@dimen/icon_size"
-            android:layout_height="@dimen/icon_size"
-            android:contentDescription="@null"
-            android:scaleType="fitCenter"
+            android:layout_width="@dimen/dock_icon_size"
+            android:layout_height="@dimen/dock_icon_size"
+            android:scaleType="centerCrop"
             app:shapeAppearanceOverlay="@style/ShapeAppearance.Launcher9.Icon" />
 
         <TextView
@@ -31,10 +29,11 @@
             android:layout_gravity="top|end"
             android:background="@drawable/bg_badge"
             android:gravity="center"
-            android:minWidth="30px"
+            android:minWidth="32px"
+            android:minHeight="32px"
             android:padding="4px"
+            android:textAppearance="@style/TextAppearance.Launcher9.Caption"
             android:textColor="@color/aa_on_primary"
-            android:textSize="18px"
             android:visibility="gone" />
     </FrameLayout>
 
@@ -46,5 +45,5 @@
         android:ellipsize="end"
         android:gravity="center"
         android:maxLines="1"
-        android:textAppearance="@style/TextAppearance.Launcher9.Label" />
+        android:textAppearance="@style/TextAppearance.Launcher9.Body" />
 </LinearLayout>

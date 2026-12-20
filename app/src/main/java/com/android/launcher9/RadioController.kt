@@ -6,37 +6,56 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
 import android.util.Log
-import com.syu.ipc.IModuleCallback
-import com.syu.ipc.IRemoteModule
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 
 /**
- * Клиент радио-модуля FYT (bindService action com.syu.ms.radio, индекс 1).
- * Полная карта кодов — CONTRACTS_EXTENDED.md §1 (внимание: cb 0 = band, cb 1 = частота).
- *
- * Устойчивость при холодном старте и выходе из сна:
- *  - bindService повторяется с экспоненциальной задержкой (1с → 3с → 5с → … → 30с);
- *  - IBinder.getDeathRecipient ловит binderDied и инициирует реконнект;
- *  - после onServiceDisconnected колбэки IRemoteModule.register(...) регистрируются
- *    повторно в onServiceConnected.
+ * Клиент радио-модуля FYT (`com.syu.ms.radio`, индекс 1) с кэшированием последней
+ * настроенной станции в `SharedPreferences`.
  */
 class RadioController(private val context: Context) {
 
     companion object {
         private const val TAG = "RadioController"
-        private const val INITIAL_RECONNECT_DELAY_MS = 1_000L
-        private const val MAX_RECONNECT_DELAY_MS = 30_000L
-        /** bindService вернул true, но onServiceConnected не пришёл — перепривязываемся. */
-        private const val CONNECT_TIMEOUT_MS = 5_000L
+        private const val PREFS_NAME = "launcher9_radio"
+        private const val RADIO_PKG = "com.syu.radio"
+        private const val ACTION_RADIO_KEEP_ALIVE = "com.syu.radio.keepAlive"
+        private const val KEY_BAND = "last_band"
+        private const val KEY_FREQ = "last_freq"
+        private const val KEY_PS = "last_ps"
+        private const val KEY_RDS = "last_rds"
+        private const val KEY_CATALOG_NAME = "last_catalog_name"
+        private const val KEY_LOGO_PATH = "last_logo_path"
+
+        private val REGISTER_CODES = listOf(
+            FytRadio.Cb.BAND, FytRadio.Cb.FREQUENCY, FytRadio.Cb.AREA,
+            FytRadio.Cb.STATION_ID, FytRadio.Cb.PTY, FytRadio.Cb.RDS_TEXT,
+            FytRadio.Cb.PRESET_FREQUENCY, FytRadio.Cb.PRESET_NAME,
+            FytRadio.Cb.RDS_ENABLE, FytRadio.Cb.STEREO, FytRadio.Cb.LOC,
+            FytRadio.Cb.SCAN_ACTIVE, FytRadio.Cb.SEARCH_ACTIVE,
+            FytRadio.Cb.STREAM_MUTE, FytRadio.Cb.PS_NAME,
+        )
+
+        /** FM: ×10 кГц (8750..10800 -> 87.50..108.00); AM: кГц как есть. */
+        fun formatFrequency(band: Int?, raw: Int?): String {
+            if (raw == null || raw <= 0 || raw == 0x10000) return "—"
+            return if ((band ?: FytRadio.Band.FM1) >= 65536) {
+                String.format(Locale.US, "%.2f", raw / 100.0)
+            } else {
+                raw.toString()
+            }
+        }
+
+        /** Короткое обозначение диапазона для карточки радио. */
+        fun formatBand(band: Int?): String = when (band) {
+            FytRadio.Band.AM1 -> "AM1"
+            FytRadio.Band.AM2 -> "AM2"
+            FytRadio.Band.FM2 -> "FM2"
+            FytRadio.Band.FM3 -> "FM3"
+            else -> "FM1"
+        }
     }
 
     data class State(
@@ -47,6 +66,8 @@ class RadioController(private val context: Context) {
         val pty: Int? = null,
         val rdsText: String = "",
         val psName: String = "",
+        val catalogName: String = "",
+        val logoPath: String? = null,
         val rdsEnabled: Boolean = false,
         val stereo: Boolean = false,
         val loc: Boolean = false,
@@ -57,171 +78,159 @@ class RadioController(private val context: Context) {
         /** stationId -> частота (FM ×10 кГц, AM кГц). */
         val presetFrequencies: Map<Int, Int> = emptyMap(),
         /** stationId -> имя пресета. */
-        val presetNames: Map<Int, String> = emptyMap()
+        val presetNames: Map<Int, String> = emptyMap(),
     )
 
-    private val _state = MutableStateFlow(State())
+    private val prefs by lazy { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
+    private val _state = MutableStateFlow(restoreLastStation())
     val state: StateFlow<State> = _state
+    private var keepAliveBound = false
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
-    private var module: IRemoteModule? = null
-    private var bound = false
-    /** Текущая задержка реконнекта (мс). */
-    private var reconnectDelayMs = INITIAL_RECONNECT_DELAY_MS
-    private var connectJob: Job? = null
-
-    private val callback = object : IModuleCallback.Stub() {
-        /** Системный callback шины FYT: имя метода update зафиксировано в framework.jar (tx=1). */
-        override fun update(code: Int, ints: IntArray?, floats: FloatArray?, strs: Array<String>?) {
-            System.err.println("L9 RADIO CB code=" + code + " ints=" + ints?.joinToString() +
-                " strs=" + strs?.joinToString())
-            val s = _state.value
-            val first = ints?.firstOrNull()
-            val text = strs?.firstOrNull().orEmpty()
-            _state.value = when (code) {
-                FytRadio.Cb.BAND -> s.copy(band = first)
-                FytRadio.Cb.FREQUENCY -> s.copy(frequency = first)
-                FytRadio.Cb.AREA -> s.copy(area = first)
-                FytRadio.Cb.STATION_ID -> s.copy(stationId = first)
-                FytRadio.Cb.PTY -> s.copy(pty = first)
-                FytRadio.Cb.RDS_TEXT -> s.copy(rdsText = text)
-                FytRadio.Cb.PS_NAME -> s.copy(psName = text)
-                FytRadio.Cb.RDS_ENABLE -> s.copy(rdsEnabled = (first ?: 0) != 0)
-                FytRadio.Cb.STEREO -> s.copy(stereo = (first ?: 0) == 1)
-                FytRadio.Cb.LOC -> s.copy(loc = (first ?: 0) != 0)
-                FytRadio.Cb.SCAN_ACTIVE -> s.copy(scanning = (first ?: 0) != 0)
-                FytRadio.Cb.SEARCH_ACTIVE -> s.copy(searching = (first ?: 0) != 0)
-                FytRadio.Cb.STREAM_MUTE -> s.copy(muted = (first ?: 0) != 0)
-                FytRadio.Cb.PRESET_FREQUENCY -> {
-                    val stationId = ints?.getOrNull(0)
-                    val freq = ints?.getOrNull(1)
-                    if (stationId != null && freq != null) {
-                        s.copy(presetFrequencies = s.presetFrequencies + (stationId to freq))
-                    } else s
-                }
-                FytRadio.Cb.PRESET_NAME -> {
-                    val stationId = ints?.firstOrNull()
-                    if (stationId != null && text.isNotBlank()) {
-                        s.copy(presetNames = s.presetNames + (stationId to text))
-                    } else s
-                }
-                else -> s
-            }
-        }
-    }
-
-    private val deathRecipient = object : android.os.IBinder.DeathRecipient {
-        override fun binderDied() {
-            Log.w(TAG, "binder died — scheduling reconnect")
-            connectJob?.cancel()
-            module = null
-            bound = false
-            scheduleReconnect()
-        }
-    }
-
-    private val connection = object : ServiceConnection {
+    private val keepAliveConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-            connectJob?.cancel()
-            runCatching { service?.linkToDeath(deathRecipient, 0) }
-            module = IRemoteModule.Stub.asInterface(service)
-            bound = true
-            reconnectDelayMs = INITIAL_RECONNECT_DELAY_MS
-            Log.i(TAG, "radio module connected")
-            listOf(
-                FytRadio.Cb.BAND, FytRadio.Cb.FREQUENCY, FytRadio.Cb.AREA,
-                FytRadio.Cb.STATION_ID, FytRadio.Cb.PTY, FytRadio.Cb.RDS_TEXT,
-                FytRadio.Cb.PRESET_FREQUENCY, FytRadio.Cb.PRESET_NAME,
-                FytRadio.Cb.RDS_ENABLE, FytRadio.Cb.STEREO, FytRadio.Cb.LOC,
-                FytRadio.Cb.SCAN_ACTIVE, FytRadio.Cb.SEARCH_ACTIVE,
-                FytRadio.Cb.STREAM_MUTE, FytRadio.Cb.PS_NAME
-            ).forEach { code ->
-                runCatching { module?.register(callback, code, 1) }
-                    .onFailure { Log.w(TAG, "register $code failed", it) }
-            }
+            Log.i(TAG, "com.syu.radio keepAlive connected")
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
-            Log.w(TAG, "radio module disconnected — scheduling reconnect")
-            connectJob?.cancel()
-            module = null
-            bound = false
-            scheduleReconnect()
+            Log.w(TAG, "com.syu.radio keepAlive disconnected")
+        }
+
+        override fun onNullBinding(name: ComponentName?) {
+            // MyService может возвращать null из onBind(), но привязка всё равно удерживает процесс.
+            Log.d(TAG, "com.syu.radio keepAlive null binding (process kept alive)")
         }
     }
 
-    /** Запланировать реконнект с экспоненциальной задержкой. */
-    private fun scheduleReconnect() {
-        scope.launch {
-            delay(reconnectDelayMs)
-            reconnectDelayMs = (reconnectDelayMs * 3).coerceAtMost(MAX_RECONNECT_DELAY_MS)
-            if (!bound) {
-                Log.i(TAG, "reconnect attempt (delay was ${reconnectDelayMs} ms)")
-                start()
+    private val client = FytModuleClient(
+        context = context,
+        action = FytRadio.ACTION,
+        tag = TAG,
+        callbackCodes = REGISTER_CODES,
+        onUpdate = ::handleCallback,
+    )
+
+    private fun restoreLastStation(): State {
+        val band = if (prefs.contains(KEY_BAND)) prefs.getInt(KEY_BAND, FytRadio.Band.FM1) else null
+        val freq = if (prefs.contains(KEY_FREQ)) prefs.getInt(KEY_FREQ, 0).takeIf { it > 0 } else null
+        return State(
+            band = band,
+            frequency = freq,
+            psName = prefs.getString(KEY_PS, "").orEmpty(),
+            rdsText = prefs.getString(KEY_RDS, "").orEmpty(),
+            catalogName = prefs.getString(KEY_CATALOG_NAME, "").orEmpty(),
+            logoPath = prefs.getString(KEY_LOGO_PATH, null),
+        )
+    }
+
+    private fun persistStation(s: State) {
+        val freq = s.frequency ?: return
+        if (freq <= 0 || freq == 0x10000) return
+        prefs.edit {
+            s.band?.let { putInt(KEY_BAND, it) }
+            putInt(KEY_FREQ, freq)
+            putString(KEY_PS, s.psName)
+            putString(KEY_RDS, s.rdsText)
+            putString(KEY_CATALOG_NAME, s.catalogName)
+            if (!s.logoPath.isNullOrBlank()) putString(KEY_LOGO_PATH, s.logoPath)
+        }
+    }
+
+    private fun handleCallback(code: Int, ints: IntArray?, floats: FloatArray?, strs: Array<String>?) {
+        if (Log.isLoggable(TAG, Log.VERBOSE)) {
+            Log.v(TAG, "callback code=$code ints=${ints?.joinToString()} strs=${strs?.joinToString()}")
+        }
+        val s = _state.value
+        val first = ints?.firstOrNull()
+        val text = strs?.firstOrNull().orEmpty()
+        val updated = when (code) {
+            FytRadio.Cb.BAND -> {
+                if (first != null && first >= 0) s.copy(band = first) else s
             }
-        }
-    }
-
-    fun start() {
-        scope.coroutineContext.cancelChildren()
-        if (bound) return
-        val intent = Intent(FytRadio.ACTION).setPackage(FytBus.PKG)
-        try {
-            bound = context.bindService(intent, connection, Context.BIND_AUTO_CREATE)
-            Log.i(TAG, "bindService -> bound=$bound")
-            if (!bound) {
-                scheduleReconnect()
-            } else {
-                connectJob = scope.launch {
-                    delay(CONNECT_TIMEOUT_MS)
-                    if (module == null) {
-                        Log.w(TAG, "connect timeout — rebinding")
-                        runCatching { context.unbindService(connection) }
-                        bound = false
-                        scheduleReconnect()
-                    }
-                }
+            FytRadio.Cb.FREQUENCY -> applyRadioFrequency(s, first)
+            FytRadio.Cb.AREA -> s.copy(area = first)
+            FytRadio.Cb.STATION_ID -> s.copy(stationId = first)
+            FytRadio.Cb.PTY -> s.copy(pty = first)
+            FytRadio.Cb.RDS_TEXT -> s.copy(rdsText = text)
+            FytRadio.Cb.PS_NAME -> s.copy(psName = text)
+            FytRadio.Cb.RDS_ENABLE -> s.copy(rdsEnabled = (first ?: 0) != 0)
+            FytRadio.Cb.STEREO -> s.copy(stereo = (first ?: 0) == 1)
+            FytRadio.Cb.LOC -> s.copy(loc = (first ?: 0) != 0)
+            FytRadio.Cb.SCAN_ACTIVE -> s.copy(scanning = (first ?: 0) != 0)
+            FytRadio.Cb.SEARCH_ACTIVE -> s.copy(searching = (first ?: 0) != 0)
+            FytRadio.Cb.STREAM_MUTE -> s.copy(muted = (first ?: 0) != 0)
+            FytRadio.Cb.PRESET_FREQUENCY -> {
+                val stationId = ints?.getOrNull(0)
+                val freq = ints?.getOrNull(1)
+                if (stationId != null && freq != null) {
+                    s.copy(presetFrequencies = s.presetFrequencies + (stationId to freq))
+                } else s
             }
-        } catch (t: Throwable) {
-            Log.w(TAG, "bindService failed", t)
-            scheduleReconnect()
+            FytRadio.Cb.PRESET_NAME -> {
+                val stationId = ints?.firstOrNull()
+                if (stationId != null && text.isNotBlank()) {
+                    s.copy(presetNames = s.presetNames + (stationId to text))
+                } else s
+            }
+            else -> s
+        }
+        _state.value = updated
+        if (code == FytRadio.Cb.FREQUENCY || code == FytRadio.Cb.BAND ||
+            code == FytRadio.Cb.PS_NAME || code == FytRadio.Cb.RDS_TEXT) {
+            persistStation(updated)
         }
     }
 
+    fun start() = client.start()
     fun stop() {
-        scope.coroutineContext.cancelChildren()
-        connectJob = null
-        if (!bound) return
-        runCatching { context.unbindService(connection) }
-        module = null
-        bound = false
+        setKeepAlive(false)
+        client.stop()
+    }
+    fun shutdown() = stop()
+
+    /**
+     * Удерживает процесс `com.syu.radio` (`FmService`) живым при активном FM-радио (`radio_type=4`),
+     * т.к. `ServiceKeeper` в `com.syu.ms` шлёт ошибочный action и `ActivityManager` убивает процесс
+     * как `empty`, вызывая `sqlfmserver binderDied() -> powerDown -> closeDev`.
+     */
+    fun setKeepAlive(active: Boolean) {
+        if (!isNativeRadio()) return
+        if (active) {
+            if (keepAliveBound) return
+            val intent = Intent(ACTION_RADIO_KEEP_ALIVE).setPackage(RADIO_PKG)
+            keepAliveBound = runCatching {
+                context.bindService(intent, keepAliveConnection, Context.BIND_AUTO_CREATE)
+            }.onFailure {
+                Log.w(TAG, "com.syu.radio keepAlive bind failed", it)
+            }.getOrDefault(false)
+        } else {
+            if (!keepAliveBound) return
+            runCatching { context.unbindService(keepAliveConnection) }
+            keepAliveBound = false
+        }
     }
 
-    fun shutdown() {
-        // Синглтон ServiceLocator: не отменяем scope, иначе после пересоздания
-        // Activity реконнект перестанет работать. Достаточно снять binding.
-        stop()
-    }
-
-    fun next() = command(FytRadio.Cmd.NEXT_CHANNEL)
-    fun prev() = command(FytRadio.Cmd.PREV_CHANNEL)
-    fun seekUp() = command(FytRadio.Cmd.SEEK_UP)
-    fun seekDown() = command(FytRadio.Cmd.SEEK_DOWN)
-    fun freqUp() = command(FytRadio.Cmd.FREQ_UP)
-    fun freqDown() = command(FytRadio.Cmd.FREQ_DOWN)
-    fun scan() = command(FytRadio.Cmd.SCAN)
-
-    fun selectChannel(stationId: Int) =
-        command(FytRadio.Cmd.SELECT_CHANNEL, intArrayOf(stationId))
-
-    fun setBand(band: Int) = command(FytRadio.Cmd.BAND, intArrayOf(band))
-
-    fun setFrequency(band: Int, frequency: Int) =
-        command(FytRadio.Cmd.FREQ, intArrayOf(band, frequency))
+    fun next() = client.command(FytRadio.Cmd.NEXT_CHANNEL)
+    fun prev() = client.command(FytRadio.Cmd.PREV_CHANNEL)
+    fun seekUp() = client.command(FytRadio.Cmd.SEEK_UP)
+    fun seekDown() = client.command(FytRadio.Cmd.SEEK_DOWN)
+    fun freqUp() = client.command(FytRadio.Cmd.FREQ_UP)
+    fun freqDown() = client.command(FytRadio.Cmd.FREQ_DOWN)
+    fun scan() = client.command(FytRadio.Cmd.SCAN)
+    fun selectChannel(stationId: Int) = client.command(FytRadio.Cmd.SELECT_CHANNEL, intArrayOf(stationId))
+    fun setBand(band: Int) = client.command(FytRadio.Cmd.BAND, intArrayOf(band))
+    fun setFrequency(band: Int, frequency: Int) = client.command(FytRadio.Cmd.FREQ, intArrayOf(band, frequency))
 
     fun setPower(on: Boolean) {
-        command(FytRadio.Cmd.POWER_ON, intArrayOf(if (on) 1 else 0))
+        val cur = _state.value.powerOn
+        val arg = when {
+            isToggleOnlyRadio() -> {
+                if (cur == on) return
+                FytRadio.Power.TOGGLE
+            }
+            on -> FytRadio.Power.ON
+            else -> FytRadio.Power.OFF
+        }
+        client.command(FytRadio.Cmd.POWER_ON, intArrayOf(arg))
         _state.value = _state.value.copy(powerOn = on)
     }
 
@@ -230,36 +239,47 @@ class RadioController(private val context: Context) {
         if (_state.value.powerOn != on) _state.value = _state.value.copy(powerOn = on)
     }
 
-    fun togglePower() = setPower(!_state.value.powerOn)
-
-    fun setMute(muted: Boolean) =
-        command(FytRadio.Cmd.SET_MUTE, intArrayOf(if (muted) 1 else 0))
-
-    /** FM: ×10 кГц (8750..10800 -> 87.50..108.00); AM: кГц как есть. */
-    fun formatFrequency(band: Int?, raw: Int?): String {
-        if (raw == null || raw <= 0 || raw == 0x10000) return "—"
-        return if ((band ?: FytRadio.Band.FM1) >= 65536) {
-            String.format(Locale.US, "%.2f", raw / 100.0)
-        } else {
-            raw.toString()
-        }
+    fun togglePower() {
+        val next = !_state.value.powerOn
+        val arg = if (isToggleOnlyRadio()) FytRadio.Power.TOGGLE
+        else if (next) FytRadio.Power.ON else FytRadio.Power.OFF
+        client.command(FytRadio.Cmd.POWER_ON, intArrayOf(arg))
+        _state.value = _state.value.copy(powerOn = next)
     }
 
-    /** Короткое обозначение диапазона для карточки. */
-    fun formatBand(band: Int?): String = when (band) {
-        FytRadio.Band.AM1 -> "AM1"
-        FytRadio.Band.AM2 -> "AM2"
-        FytRadio.Band.FM2 -> "FM2"
-        FytRadio.Band.FM3 -> "FM3"
-        else -> "FM1"
+    fun updateStationMeta(freq: Int?, resolvedPath: String?, catalogName: String?) {
+        val cur = _state.value
+        if (cur.frequency != freq) return
+        val nextPath = resolvedPath?.takeIf { it.isNotBlank() } ?: cur.logoPath
+        val nextName = catalogName?.trim()?.takeIf { it.isNotEmpty() } ?: cur.catalogName
+        if (nextPath == cur.logoPath && nextName == cur.catalogName) return
+        val updated = cur.copy(logoPath = nextPath, catalogName = nextName)
+        _state.value = updated
+        persistStation(updated)
     }
 
-    private fun command(code: Int, ints: IntArray? = null) {
-        val active = module ?: run {
-            Log.w(TAG, "cmd $code skipped: module not bound")
-            return
-        }
-        runCatching { active.cmd(code, ints, null, null) }
-            .onFailure { Log.w(TAG, "cmd $code failed", it) }
+    /** Native sqlfmserver (`radio_type=4`): питание FM управляется через MAIN `APP_ID`, а не `cmd 25`. */
+    fun isNativeRadio(): Boolean = SystemProps.get(FytRadio.PROP_RADIO_TYPE, "") == "4"
+
+    /** На radio_type=3/4 C2606b/C2607c игнорируют 0/1 и требуют cmd 25 [2] (toggle). */
+    private fun isToggleOnlyRadio(): Boolean {
+        val type = SystemProps.get(FytRadio.PROP_RADIO_TYPE, "")
+        return type == "3" || type == "4"
+    }
+
+    fun setMute(muted: Boolean) = client.command(FytRadio.Cmd.SET_MUTE, intArrayOf(if (muted) 1 else 0))
+
+    fun formatFrequency(band: Int?, raw: Int?): String = Companion.formatFrequency(band, raw)
+
+    fun formatBand(band: Int?): String = Companion.formatBand(band)
+}
+
+/** Применяет входящую частоту из `Cb.FREQUENCY`, игнорируя стартовые sentinel-значения (`<= 0`, `0x10000`). */
+internal fun applyRadioFrequency(state: RadioController.State, incoming: Int?): RadioController.State {
+    if (incoming == null || incoming <= 0 || incoming == 0x10000) return state
+    return if (incoming != state.frequency) {
+        state.copy(frequency = incoming, logoPath = null, catalogName = "", psName = "", rdsText = "")
+    } else {
+        state
     }
 }

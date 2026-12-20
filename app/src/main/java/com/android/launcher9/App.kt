@@ -20,12 +20,19 @@ class App : Application() {
         }
     }
 
+    private val onlineRadioReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            intent?.let { ServiceLocator.onlineRadio.handleBroadcast(it) }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         ServiceLocator.init(this)
         ServiceLocator.pip.init()
         NlsActivator.ensure(this)
         registerPipCommands()
+        registerOnlineRadio()
     }
 
     private fun registerPipCommands() {
@@ -33,14 +40,20 @@ class App : Application() {
             addAction(PipCommandReceiver.ACTION_PIPDIE)
             addAction(PipCommandReceiver.ACTION_NEXTPIP)
             addAction(PipCommandReceiver.ACTION_FULLSCREEN)
-            addAction(PipCommandReceiver.ACTION_AUTONAVI)
-            addAction(PipCommandReceiver.ACTION_CARLOGO)
-            addAction(PipCommandReceiver.ACTION_DISPLAYICO)
-            addAction(PipCommandReceiver.ACTION_SHOW_TIME)
         }
         // Отправители — прошивочные приложения (чужой uid): только EXPORTED.
         ContextCompat.registerReceiver(
             this, pipCmdReceiver, filter, ContextCompat.RECEIVER_EXPORTED
+        )
+    }
+
+    private fun registerOnlineRadio() {
+        val filter = IntentFilter().apply {
+            addAction(FytOnlineRadio.ACTION_DATA)
+            addAction(FytOnlineRadio.ACTION_MESSAGE)
+        }
+        ContextCompat.registerReceiver(
+            this, onlineRadioReceiver, filter, ContextCompat.RECEIVER_EXPORTED
         )
     }
 }

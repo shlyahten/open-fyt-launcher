@@ -20,8 +20,14 @@ class MpipController(private val context: Context) {
         private const val TAG = "MpipController"
         private const val PROP_PIP_PACKAGE = "persist.launcher.packagename"
         private const val PROP_PIP_RECT = "sys.lsec.pip_rect"
+        private const val PROP_EMBEDDED_WINDOW = "persist.launcher.embedded_window"
         const val DEFAULT_PIP_PACKAGE = "ru.yandex.yandexnavi"
-        const val DEFAULT_RECT = "822 130 1966 766"
+        const val CAMERA_PIP_PACKAGE = "com.syu.rearcamera"
+        const val DEFAULT_RECT = "822 126 1966 814"
+        const val ACTION_CAMERA_PIP = "FOURCAMERA_REAR_BROADCAST_RECV"
+        private const val ACTION_CAMERA_KEEP_ALIVE = "com.syu.rearcamera.keepAlive"
+        const val CAMERA_KEY_TYPE_PIP = 10000
+        const val CAMERA_KEY_TYPE_MAX_HOME = 10002
 
         /** Реальный цикл nextpip на ГУ: carkit → navi → TeyesVision → rearcamera. */
         private val CANDIDATES = listOf(
@@ -32,12 +38,16 @@ class MpipController(private val context: Context) {
         )
     }
 
-    private val systemProperties: Class<*>? = try {
-        Class.forName("android.os.SystemProperties")
-    } catch (t: Throwable) {
-        Log.w(TAG, "SystemProperties unavailable", t)
-        null
-    }
+    private var pipX = 822
+    private var pipBottomY = 386
+    private var pipW = 1144
+    private var pipH = 688
+    @Volatile
+    private var cameraPipVisible = false
+
+    fun isCameraPipPackage(pkg: String = pipPackage()): Boolean = pkg == CAMERA_PIP_PACKAGE
+
+    fun isCameraPipVisible(): Boolean = cameraPipVisible
 
     fun init() {
         if (getProperty(PROP_PIP_PACKAGE, "").isEmpty()) {
@@ -48,9 +58,17 @@ class MpipController(private val context: Context) {
         if (getProperty(PROP_PIP_RECT, "").isEmpty()) {
             setProperty(PROP_PIP_RECT, DEFAULT_RECT)
         }
+        // Не даём залипшему флагу embedded_window=true блокировать toggle-возврат по кнопке руля NAVI
+        // (`com.syu.ms` проверяет getMpipVisible() || persist.launcher.embedded_window).
+        if (getProperty(PROP_EMBEDDED_WINDOW, "false") != "false") {
+            setProperty(PROP_EMBEDDED_WINDOW, "false")
+        }
     }
 
     fun pipPackage(): String = getProperty(PROP_PIP_PACKAGE, DEFAULT_PIP_PACKAGE)
+
+    fun navigationPackage(): String =
+        PipSlots.packageFor(context, PipSlots.Slot.MAP) ?: DEFAULT_PIP_PACKAGE
 
     fun setPipPackage(pkg: String) {
         setProperty(PROP_PIP_PACKAGE, pkg)
@@ -59,21 +77,110 @@ class MpipController(private val context: Context) {
     fun isInstalled(pkg: String = pipPackage()): Boolean =
         context.packageManager.getLaunchIntentForPackage(pkg) != null
 
-    /** Запуск в MPIP-стек: intent + extra force_pip=true. */
-    fun startPip(): Boolean = start(forcePip = true)
-
-    /**
-     * Выбор источника PiP из меню (ll_menu_pip): запомнить пакет в
-     * persist.launcher.packagename и запустить с force_pip=true.
-     * Система сама направит activity в стек WINDOWING_MODE_MPIP (mode=6).
-     */
-    fun startPipPackage(pkg: String): Boolean {
-        setPipPackage(pkg)
+    /** Запуск в MPIP-стек (или штатный мини-оверлей для `com.syu.rearcamera`). */
+    fun startPip(): Boolean {
+        if (pipPackage() == CAMERA_PIP_PACKAGE) {
+            setStackVisible(false)
+            return setCameraPipVisible(true)
+        }
+        if (cameraPipVisible) setCameraPipVisible(false)
         return start(forcePip = true)
     }
 
-    /** Полноэкранный режим: тот же intent без force_pip (moveMpipToFullScreen). */
-    fun startFullscreen(): Boolean = start(forcePip = false)
+    /**
+     * Выбор источника PiP из меню (`llMenuPip`): запомнить пакет в `persist.launcher.packagename`.
+     * Для `com.syu.rearcamera` использует нативный контракт `Receiver_FourCamera2`
+     * (`FOURCAMERA_REAR_BROADCAST_RECV`, `KEY_TYPE=10000`), который выводит чистое видео камеры
+     * в рамке PiP без полноэкранного UI `CAMERA RECORDER`.
+     */
+    fun startPipPackage(pkg: String): Boolean {
+        val prev = pipPackage()
+        if (pkg == CAMERA_PIP_PACKAGE) {
+            setPipPackage(pkg)
+            setStackVisible(false)
+            return setCameraPipVisible(true)
+        }
+        if (prev == CAMERA_PIP_PACKAGE || cameraPipVisible) {
+            setCameraPipVisible(false)
+        }
+        // ActivityStarter.mReuseTask обходит force_pip=true, если у вспомогательного пакета уже есть fullscreen-task.
+        if (pkg != DEFAULT_PIP_PACKAGE && pkg != prev) {
+            setStackVisible(false)
+            forceStopPackage(pkg)
+        }
+        setPipPackage(pkg)
+        val ok = start(forcePip = true)
+        if (ok) {
+            setStackVisible(true)
+        }
+        return ok
+    }
+
+    /**
+     * Показ/скрытие мини-окна камеры заднего вида (`com.syu.rearcamera`, `Receiver_FourCamera2`).
+     * Окно рисуется с гравитацией `BOTTOM | LEFT`, поэтому `POS_Y = screenHeight - bottom`.
+     */
+    fun setCameraPipVisible(visible: Boolean): Boolean {
+        if (visible) {
+            runCatching {
+                context.startService(
+                    Intent(ACTION_CAMERA_KEEP_ALIVE).setPackage(CAMERA_PIP_PACKAGE)
+                )
+            }
+        }
+        val intent = Intent(ACTION_CAMERA_PIP).apply {
+            setPackage(CAMERA_PIP_PACKAGE)
+            putExtra("KEY_TYPE", CAMERA_KEY_TYPE_PIP)
+            putExtra("SHOW", visible)
+            putExtra("POS_X", if (visible) pipX else 0)
+            putExtra("POS_Y", if (visible) pipBottomY else 0)
+            putExtra("POS_W", if (visible) pipW else 0)
+            putExtra("POS_H", if (visible) pipH else 0)
+        }
+        return try {
+            context.sendBroadcast(intent)
+            cameraPipVisible = visible
+            Log.d(TAG, "cameraPip($visible) rect=($pipX,$pipBottomY,${pipW}x$pipH)")
+            true
+        } catch (t: Throwable) {
+            Log.w(TAG, "cameraPip($visible) broadcast failed", t)
+            false
+        }
+    }
+
+    fun clearCameraPipIfActive() {
+        if (pipPackage() != CAMERA_PIP_PACKAGE && !cameraPipVisible) return
+        setCameraPipVisible(false)
+    }
+
+    private fun forceStopPackage(pkg: String) {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
+        runCatching {
+            ActivityManager::class.java
+                .getMethod("forceStopPackage", String::class.java)
+                .invoke(am, pkg)
+            Log.d(TAG, "forceStopPackage($pkg) ok")
+        }.onFailure {
+            Log.w(TAG, "forceStopPackage($pkg) failed", it)
+        }
+    }
+
+    /** Полноэкранный режим: для камеры — `KEY_TYPE=10002` (чистый fullscreen видео), иначе без `force_pip`. */
+    fun startFullscreen(): Boolean {
+        setProperty(PROP_EMBEDDED_WINDOW, "false")
+        if (pipPackage() == CAMERA_PIP_PACKAGE) {
+            val maxIntent = Intent(ACTION_CAMERA_PIP).apply {
+                setPackage(CAMERA_PIP_PACKAGE)
+                putExtra("KEY_TYPE", CAMERA_KEY_TYPE_MAX_HOME)
+            }
+            return runCatching {
+                context.sendBroadcast(maxIntent)
+                cameraPipVisible = false
+                true
+            }.getOrElse { start(forcePip = false) }
+        }
+        return start(forcePip = false)
+    }
 
     private fun start(forcePip: Boolean): Boolean {
         val pkg = pipPackage()
@@ -182,29 +289,39 @@ class MpipController(private val context: Context) {
         return next
     }
 
-    /** Обновление sys.lsec.pip_rect по фактическим координатам плейсхолдера. */
-    fun updateRectFrom(view: View) {
+    /**
+     * Обновляет `sys.lsec.pip_rect` и координаты камеры по границам плейсхолдера.
+     * Возвращает `true`, если геометрия изменилась и прежний MPIP-стек был сброшен
+     * (в `services.jar` `ActivityStack.lsec_rect` кэшируется до пересоздания стека).
+     */
+    fun updateRectFrom(view: View): Boolean {
+        if (view.width <= 0 || view.height <= 0) return false
         val location = IntArray(2)
         view.getLocationOnScreen(location)
         val left = location[0]
         val top = location[1]
-        val rect = "$left $top ${left + view.width} ${top + view.height}"
+        val right = left + view.width
+        val bottom = top + view.height
+        pipX = left
+        pipW = view.width
+        pipH = view.height
+        val screenH = context.resources.displayMetrics.heightPixels.coerceAtLeast(bottom)
+        pipBottomY = computeCameraBottomY(screenH, bottom)
+        val rect = "$left $top $right $bottom"
+        val prevRect = getProperty(PROP_PIP_RECT, "")
         setProperty(PROP_PIP_RECT, rect)
+        if (prevRect.isNotEmpty() && prevRect != rect && !isCameraPipPackage()) {
+            setStackVisible(false)
+            forceStopPackage(pipPackage())
+            return true
+        }
+        return false
     }
 
-    private fun getProperty(key: String, def: String): String = try {
-        systemProperties?.getMethod("get", String::class.java, String::class.java)
-            ?.invoke(null, key, def) as? String ?: def
-    } catch (t: Throwable) {
-        def
-    }
+    private fun getProperty(key: String, def: String): String = SystemProps.get(key, def)
 
-    private fun setProperty(key: String, value: String): Boolean = try {
-        systemProperties?.getMethod("set", String::class.java, String::class.java)
-            ?.invoke(null, key, value)
-        true
-    } catch (t: Throwable) {
-        Log.w(TAG, "setprop $key failed", t)
-        false
-    }
+    private fun setProperty(key: String, value: String): Boolean = SystemProps.set(key, value)
 }
+
+internal fun computeCameraBottomY(screenHeight: Int, pipBottom: Int): Int =
+    (screenHeight - pipBottom).coerceAtLeast(0)

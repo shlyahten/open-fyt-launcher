@@ -12,6 +12,7 @@ object ServiceLocator {
 
     val pip: MpipController by lazy { MpipController(appContext) }
     val radio: RadioController by lazy { RadioController(appContext) }
+    val onlineRadio: OnlineRadioController by lazy { OnlineRadioController(appContext) }
     val bt: BtController by lazy { BtController(appContext) }
     val icons: IconCache by lazy { IconCache(appContext) }
     val sound: SoundController by lazy { SoundController(appContext) }

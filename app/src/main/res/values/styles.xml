@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Material 3 Dark, статические токены (dynamic color на API 29 недоступен). -->
+    <!-- Material 3 Expressive Dark (динамическая палитра подтягивается M3ThemeEngine на API 29). -->
     <style name="Theme.Launcher9" parent="Theme.Material3.Dark.NoActionBar">
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowNoTitle">true</item>
@@ -16,8 +16,11 @@
         <item name="colorOnPrimary">@color/aa_on_primary</item>
         <item name="colorPrimaryContainer">@color/aa_primary_container</item>
         <item name="colorOnPrimaryContainer">@color/aa_on_primary_container</item>
-        <item name="colorSecondary">@color/aa_primary_container</item>
-        <item name="colorOnSecondary">@color/aa_on_primary_container</item>
+        <item name="colorSecondary">@color/aa_primary</item>
+        <item name="colorOnSecondary">@color/aa_on_primary</item>
+        <item name="colorSecondaryContainer">@color/aa_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/aa_on_secondary_container</item>
+        <item name="colorTertiary">@color/aa_tertiary</item>
         <item name="colorSurface">@color/aa_surface</item>
         <item name="colorOnSurface">@color/aa_on_surface</item>
         <item name="colorSurfaceVariant">@color/aa_surface_container</item>
@@ -26,9 +29,9 @@
         <item name="colorSurfaceContainerLow">@color/aa_surface</item>
         <item name="colorSurfaceContainerLowest">@color/aa_bg</item>
         <item name="colorSurfaceContainerHigh">@color/aa_surface_container_high</item>
-        <item name="colorSurfaceContainerHighest">@color/aa_surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/aa_surface_container_highest</item>
         <item name="colorOutline">@color/aa_outline</item>
-        <item name="colorOutlineVariant">@color/aa_outline</item>
+        <item name="colorOutlineVariant">@color/aa_outline_variant</item>
         <item name="colorError">@color/aa_error</item>
         <item name="android:colorAccent">@color/aa_primary</item>
         <item name="android:colorControlActivated">@color/aa_primary</item>
@@ -36,8 +39,18 @@
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.Launcher9.Dialog</item>
     </style>
 
+    <style name="Theme.Launcher9.Settings" parent="Theme.Launcher9">
+        <item name="android:windowFullscreen">false</item>
+        <item name="android:windowTranslucentStatus">false</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@color/aa_surface</item>
+    </style>
+
     <style name="ThemeOverlay.Launcher9.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Launcher9.Card</item>
         <item name="colorSurface">@color/aa_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/aa_surface_container_high</item>
         <item name="colorOnSurface">@color/aa_on_surface</item>
+        <item name="colorPrimary">@color/aa_primary</item>
     </style>
 </resources>

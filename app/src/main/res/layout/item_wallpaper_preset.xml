@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/cardPreset"
+    android:layout_width="240px"
+    android:layout_height="140px"
+    android:layout_margin="8px"
+    app:cardCornerRadius="@dimen/corner_squircle"
+    app:cardElevation="0px"
+    app:strokeColor="@color/aa_outline_variant"
+    app:strokeWidth="2px">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <View
+            android:id="@+id/viewPresetBg"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <TextView
+            android:id="@+id/tvPresetTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:background="#B80D1117"
+            android:paddingStart="14px"
+            android:paddingTop="8px"
+            android:paddingEnd="14px"
+            android:paddingBottom="10px"
+            android:textAppearance="@style/TextAppearance.Launcher9.Caption"
+            android:textColor="#FFFFFFFF" />
+    </FrameLayout>
+</com.google.android.material.card.MaterialCardView>

@@ -3,4 +3,38 @@
     <!-- System/priv-app: права выданы platform-подписью и privapp-whitelist. -->
     <issue id="ProtectedPermissions" severity="ignore" />
     <issue id="QueryAllPackagesPermission" severity="ignore" />
+
+    <!--
+      AGENTS §4.3: прошивка отдаёт ресурсам density = 1.0 (160 dpi) при
+      физическом экране 2000×1200, поэтому вся геометрия в XML задаётся в px
+      по launcher-re/ANALYSIS.md §2.2. Замена px на dp/sp ломает вёрстку.
+    -->
+    <issue id="PxUsage" severity="ignore" />
+
+    <!-- Рантайм-платформа: compileSdk 37 / targetSdk 34 / minSdk 24 (AGENTS §3). -->
+    <issue id="OldTargetApi" severity="ignore" />
+    <issue id="DiscouragedApi" severity="ignore" />
+    <issue id="UnusedAttribute" severity="ignore" />
+    <issue id="DataExtractionRules" severity="ignore" />
+
+    <!--
+      Приложение работает под android.uid.system (platform-подпись), поэтому
+      sharedUserId — контракт прошивки, а «опасные» права выданы privapp-whitelist'ом.
+    -->
+    <issue id="Deprecated" severity="ignore" />
+    <issue id="ScopedStorage" severity="ignore" />
+
+    <!--
+      Reflection в MpipController — единственный способ добраться до FYT-методов
+      services.jar (setPinnedStackVisible/setMpipVisible). Fallback-ветки
+      перебирают имена методов, поэтому предупреждение для нас шум.
+    -->
+    <issue id="PrivateApi" severity="ignore" />
+
+    <!--
+      MusicReceiverService: exported обязан быть true (sender'ы — сторонние
+      плееры чужого uid), защищён signature-permission + whitelist actions
+      в handleIntent().
+    -->
+    <issue id="ExportedService" severity="ignore" />
 </lint>
