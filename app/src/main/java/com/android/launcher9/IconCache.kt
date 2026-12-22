@@ -7,6 +7,7 @@ import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.util.DisplayMetrics
 import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -63,11 +64,7 @@ class IconCache(private val context: Context) {
     fun clear() = cache.evictAll()
 
     private fun decode(packageName: String, sizePx: Int, stripBackdrop: Boolean): Bitmap? {
-        val drawable = try {
-            context.packageManager.getApplicationIcon(packageName)
-        } catch (t: Throwable) {
-            return null
-        }
+        val drawable = loadHighResIconDrawable(packageName) ?: return null
         if (stripBackdrop && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && drawable is AdaptiveIconDrawable) {
             val fg = drawable.foreground
             if (fg != null) {
@@ -88,7 +85,8 @@ class IconCache(private val context: Context) {
                 if (knockout != null) return knockout
             }
         }
-        val source = drawable.toOwnedBitmap() ?: return null
+        val targetPx = sizePx.coerceAtLeast(DEFAULT_ICON_PX)
+        val source = drawable.toOwnedBitmap(targetPx) ?: return null
         val maxSide = maxOf(source.width, source.height)
         val scaled = if (maxSide <= sizePx || maxSide <= 0) {
             source
@@ -173,7 +171,27 @@ class IconCache(private val context: Context) {
      * и нельзя рециклить: параллельный `load()` того же пакета получит тот же
      * самый Bitmap. Поэтому для BitmapDrawable всегда делаем собственную копию.
      */
-    private fun Drawable.toOwnedBitmap(): Bitmap? {
+    private fun loadHighResIconDrawable(packageName: String): Drawable? {
+        val pm = context.packageManager
+        val hiRes = runCatching {
+            val appInfo = pm.getApplicationInfo(packageName, 0)
+            val launchRes = pm.getLaunchIntentForPackage(packageName)
+                ?.resolveActivityInfo(pm, 0)
+                ?.iconResource
+                ?.takeIf { it != 0 }
+            val iconRes = launchRes ?: appInfo.icon
+            if (iconRes != 0) {
+                val res = pm.getResourcesForApplication(appInfo)
+                res.getDrawableForDensity(iconRes, DisplayMetrics.DENSITY_XXXHIGH, null)
+            } else {
+                null
+            }
+        }.getOrNull()
+        if (hiRes != null) return hiRes
+        return runCatching { pm.getApplicationIcon(packageName) }.getOrNull()
+    }
+
+    private fun Drawable.toOwnedBitmap(targetSizePx: Int): Bitmap? {
         if (this is BitmapDrawable) {
             val shared = bitmap
             if (shared != null) {
@@ -188,8 +206,15 @@ class IconCache(private val context: Context) {
                 return shared.copy(cfg, false)
             }
         }
-        val width = intrinsicWidth.takeIf { it > 0 } ?: DEFAULT_ICON_PX
-        val height = intrinsicHeight.takeIf { it > 0 } ?: DEFAULT_ICON_PX
+        val iw = intrinsicWidth
+        val ih = intrinsicHeight
+        val (width, height) = if (iw > 0 && ih > 0) {
+            val maxSide = maxOf(iw, ih)
+            val scale = targetSizePx.toFloat() / maxSide
+            (iw * scale).toInt().coerceAtLeast(1) to (ih * scale).toInt().coerceAtLeast(1)
+        } else {
+            targetSizePx to targetSizePx
+        }
         val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(result)
         setBounds(0, 0, width, height)

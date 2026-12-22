@@ -182,9 +182,6 @@
                     android:focusable="true"
                     android:focusableInTouchMode="true"
                     android:marqueeRepeatLimit="marquee_forever"
-                    android:shadowColor="#80000000"
-                    android:shadowDy="2"
-                    android:shadowRadius="6"
                     android:singleLine="true"
                     android:text="@string/placeholder_track"
                     android:textAppearance="@style/TextAppearance.Launcher9.Title" />
@@ -198,9 +195,6 @@
                     android:focusable="true"
                     android:focusableInTouchMode="true"
                     android:marqueeRepeatLimit="marquee_forever"
-                    android:shadowColor="#80000000"
-                    android:shadowDy="1"
-                    android:shadowRadius="4"
                     android:singleLine="true"
                     android:text="@string/placeholder_artist"
                     android:textAppearance="@style/TextAppearance.Launcher9.Body.Secondary" />
@@ -249,8 +243,10 @@
 
                 <TextView
                     android:id="@+id/tvPlayCur"
-                    android:layout_width="wrap_content"
+                    android:layout_width="50px"
                     android:layout_height="wrap_content"
+                    android:gravity="start"
+                    android:maxLines="1"
                     android:text="@string/placeholder_position"
                     android:textAppearance="@style/TextAppearance.Launcher9.Caption"
                     android:textColor="@color/aa_on_surface" />
@@ -260,16 +256,20 @@
                     style="@style/Widget.Launcher9.Progress.Wavy"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="14px"
+                    android:layout_marginStart="10px"
                     android:layout_weight="1"
                     android:max="1000"
+                    android:paddingTop="12px"
+                    android:paddingBottom="12px"
                     android:progress="0" />
 
                 <TextView
                     android:id="@+id/tvPlayTotal"
-                    android:layout_width="wrap_content"
+                    android:layout_width="50px"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="14px"
+                    android:layout_marginStart="10px"
+                    android:gravity="end"
+                    android:maxLines="1"
                     android:text="@string/placeholder_position"
                     android:textAppearance="@style/TextAppearance.Launcher9.Caption" />
             </LinearLayout>

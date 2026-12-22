@@ -16,7 +16,9 @@ android {
 
     signingConfigs {
         create("platform") {
-            storeFile = file("D:/Development/Android/Launcher/android-projects/tools/aosp-keys/platform.p12")
+            val winKeystore = file("D:/Development/Android/Launcher/android-projects/tools/aosp-keys/platform.p12")
+            val linuxKeystore = file("/mnt/hdd/android-projects/tools/aosp-keys/platform.p12")
+            storeFile = if (winKeystore.exists()) winKeystore else linuxKeystore
             storePassword = "android"
             keyAlias = "platform"
             keyPassword = "android"

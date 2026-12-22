@@ -196,7 +196,7 @@ class LauncherActivity : AppCompatActivity() {
     }
 
     private fun startAnimations() {
-        mediaCards.marqueeViews().forEach { it.isSelected = true }
+        mediaCards.refreshMarqueeSelection()
     }
 
     private fun stopAnimations() {

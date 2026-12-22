@@ -80,6 +80,10 @@ class MediaCardsDelegate(
     private var currentRadioLogoBitmap: Bitmap? = null
     private var currentOnlineCoverBitmap: Bitmap? = null
     private var hasRadioLogo = false
+    private var lastCurSec = -1L
+    private var lastTotalSec = -1L
+    private var isScrubbing = false
+    private var scrubTargetMs = 0L
 
     fun onGlobalPaletteChanged(palette: M3ColorPalette) {
         globalPalette = palette
@@ -89,12 +93,30 @@ class MediaCardsDelegate(
     }
 
     private fun setTextIfChanged(view: TextView, text: String) {
-        if (view.text?.toString() != text) {
+        val changed = view.text?.toString() != text
+        if (changed) {
             view.text = text
         }
-        if (view.ellipsize == android.text.TextUtils.TruncateAt.MARQUEE && !view.isSelected) {
-            view.isSelected = true
+        if (changed || !view.isSelected) {
+            updateMarqueeSelection(view)
         }
+    }
+
+    private fun updateMarqueeSelection(view: TextView) {
+        if (view.ellipsize != android.text.TextUtils.TruncateAt.MARQUEE) return
+        val avail = view.width - view.paddingStart - view.paddingEnd
+        if (avail <= 0) {
+            view.post { updateMarqueeSelection(view) }
+            return
+        }
+        val shouldScroll = view.paint.measureText(view.text?.toString().orEmpty()) > avail
+        if (view.isSelected != shouldScroll) {
+            view.isSelected = shouldScroll
+        }
+    }
+
+    fun refreshMarqueeSelection() {
+        marqueeViews().forEach { updateMarqueeSelection(it) }
     }
 
     private val powerampReceiver = object : BroadcastReceiver() {
@@ -140,7 +162,14 @@ class MediaCardsDelegate(
     )
 
     fun bind() {
-        binding.cardMusic.clipToOutline = true
+        binding.cardMusic.clipToOutline = false
+        val cardRadius = context.resources.getDimension(R.dimen.corner_card)
+        binding.ivAlbum.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, cardRadius)
+            }
+        }
+        binding.ivAlbum.clipToOutline = true
         binding.btnPrev.setOnClickListener {
             ensureMediaSource()
             sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
@@ -152,6 +181,9 @@ class MediaCardsDelegate(
         binding.btnNext.setOnClickListener {
             ensureMediaSource()
             sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
+        }
+        binding.musicProgress.setOnTouchListener { v, event ->
+            handleProgressTouch(v, event)
         }
         binding.cardMusic.setOnClickListener { openActiveMusicApp() }
 
@@ -331,6 +363,7 @@ class MediaCardsDelegate(
     }
 
     private fun renderMediaProgress(info: MediaState.Info) {
+        if (isScrubbing) return
         val pos = effectivePositionMs(
             basePositionMs = info.positionMs,
             durationMs = info.durationMs,
@@ -339,15 +372,92 @@ class MediaCardsDelegate(
             updatedElapsedMs = info.positionUpdatedElapsedMs,
             nowElapsedMs = SystemClock.elapsedRealtime(),
         )
-        binding.tvPlayCur.text = formatMediaDurationMs(pos)
-        binding.tvPlayTotal.text = formatMediaDurationMs(info.durationMs)
+        val curSec = pos.coerceAtLeast(0L) / 1000L
+        if (curSec != lastCurSec) {
+            lastCurSec = curSec
+            binding.tvPlayCur.text = formatMediaDurationMs(pos)
+        }
+        val totalSec = info.durationMs.coerceAtLeast(0L) / 1000L
+        if (totalSec != lastTotalSec) {
+            lastTotalSec = totalSec
+            binding.tvPlayTotal.text = formatMediaDurationMs(info.durationMs)
+        }
         if (binding.musicProgress.max != 1000) {
             binding.musicProgress.max = 1000
         }
         val targetProgress = if (info.durationMs > 0L) {
             (pos * 1000L / info.durationMs).toInt().coerceIn(0, 1000)
         } else 0
-        binding.musicProgress.setProgressCompat(targetProgress, info.playing)
+        if (binding.musicProgress.progress != targetProgress) {
+            binding.musicProgress.setProgressCompat(targetProgress, false)
+        }
+    }
+
+    private fun handleProgressTouch(v: View, event: android.view.MotionEvent): Boolean {
+        val info = MediaState.info.value
+        if (info.durationMs <= 0L) return false
+        val usableWidth = (v.width - v.paddingLeft - v.paddingRight).coerceAtLeast(1)
+        val fraction = ((event.x - v.paddingLeft) / usableWidth).coerceIn(0f, 1f)
+        val targetMs = (fraction * info.durationMs).toLong().coerceIn(0L, info.durationMs)
+        when (event.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                isScrubbing = true
+                v.parent?.requestDisallowInterceptTouchEvent(true)
+                applyScrubPreview(targetMs, fraction)
+                return true
+            }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                if (!isScrubbing) return false
+                applyScrubPreview(targetMs, fraction)
+                return true
+            }
+            android.view.MotionEvent.ACTION_UP -> {
+                if (!isScrubbing) return false
+                isScrubbing = false
+                v.parent?.requestDisallowInterceptTouchEvent(false)
+                applyScrubPreview(targetMs, fraction)
+                seekToMediaPosition(targetMs)
+                MediaState.update(
+                    info.copy(
+                        positionMs = targetMs,
+                        positionUpdatedElapsedMs = SystemClock.elapsedRealtime(),
+                    )
+                )
+                return true
+            }
+            android.view.MotionEvent.ACTION_CANCEL -> {
+                if (!isScrubbing) return false
+                isScrubbing = false
+                v.parent?.requestDisallowInterceptTouchEvent(false)
+                renderMediaProgress(MediaState.info.value)
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun applyScrubPreview(targetMs: Long, fraction: Float) {
+        scrubTargetMs = targetMs
+        val targetProgress = (fraction * 1000f).toInt().coerceIn(0, 1000)
+        if (binding.musicProgress.progress != targetProgress) {
+            binding.musicProgress.setProgressCompat(targetProgress, false)
+        }
+        val sec = targetMs / 1000L
+        if (sec != lastCurSec) {
+            lastCurSec = sec
+            binding.tvPlayCur.text = formatMediaDurationMs(targetMs)
+        }
+    }
+
+    private fun seekToMediaPosition(posMs: Long) {
+        val controllers = LauncherNotificationListener.activeControllers(context)
+        val currentPkg = MediaState.info.value.sourcePackage
+        val target = currentPkg?.let { pkg -> controllers.firstOrNull { it.packageName == pkg } }
+            ?: controllers.firstOrNull { it.packageName in LauncherNotificationListener.MUSIC_PACKAGES }
+            ?: controllers.firstOrNull()
+        if (target != null) {
+            runCatching { target.transportControls.seekTo(posMs) }
+        }
     }
 
     private fun updateAlbumArt(info: MediaState.Info, expectedKey: String) {
