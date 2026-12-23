@@ -230,14 +230,17 @@
         android:id="@+id/tvSignal"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="26px"
-        android:layout_marginTop="150px"
-        android:drawablePadding="8px"
+        android:layout_marginTop="162px"
+        android:drawablePadding="12px"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
         android:text="@string/placeholder_network"
         android:textAppearance="@style/TextAppearance.Launcher9.Body.Secondary"
+        android:textSize="34px"
         app:drawableStartCompat="@drawable/ic_signal"
         app:drawableTint="@color/aa_on_surface_variant"
-        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="@id/hotseatBg"
+        app:layout_constraintStart_toStartOf="@id/hotseatBg"
         app:layout_constraintTop_toTopOf="parent" />
 
     <com.google.android.material.button.MaterialButton

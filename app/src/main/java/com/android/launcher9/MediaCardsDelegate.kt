@@ -955,7 +955,7 @@ class MediaCardsDelegate(
             if (!ServiceLocator.radio.isNativeRadio()) {
                 ServiceLocator.radio.setPower(false)
             }
-            ServiceLocator.source.setAppId(FytMain.AppId.MEDIA_USB1)
+            ServiceLocator.source.setAppId(FytMain.AppId.NONE)
         }
     }
 

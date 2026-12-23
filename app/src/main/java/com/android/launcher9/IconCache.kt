@@ -43,10 +43,11 @@ class IconCache(private val context: Context) {
      * @return битмап из кэша или null, если пакет недоступен.
      */
     suspend fun load(packageName: String, sizePx: Int, stripBackdrop: Boolean = false): Bitmap? {
-        val key = "$packageName@$sizePx#${if (stripBackdrop) "fg" else "full"}"
+        val (componentKey, iconRes) = resolveIconSpec(packageName)
+        val key = "$packageName@$sizePx#${if (stripBackdrop) "fg" else "full"}#$componentKey:$iconRes"
         cache.get(key)?.let { return it }
         // Фактическое декодирование — в IO; критическая секция максимально короткая.
-        val decoded = withContext(Dispatchers.IO) { decode(packageName, sizePx, stripBackdrop) }
+        val decoded = withContext(Dispatchers.IO) { decode(packageName, sizePx, stripBackdrop, iconRes) }
             ?: return null
         return loadLock.withLock {
             // Пока декодировали, другая корутина могла уже положить эту иконку.
@@ -63,8 +64,20 @@ class IconCache(private val context: Context) {
 
     fun clear() = cache.evictAll()
 
-    private fun decode(packageName: String, sizePx: Int, stripBackdrop: Boolean): Bitmap? {
-        val drawable = loadHighResIconDrawable(packageName) ?: return null
+    private fun resolveIconSpec(packageName: String): Pair<String, Int> {
+        val pm = context.packageManager
+        return runCatching {
+            val launchInfo = pm.getLaunchIntentForPackage(packageName)?.resolveActivityInfo(pm, 0)
+            val launchRes = launchInfo?.iconResource?.takeIf { it != 0 }
+            val appIcon = pm.getApplicationInfo(packageName, 0).icon
+            val iconRes = launchRes ?: appIcon
+            val compName = launchInfo?.name.orEmpty()
+            compName to iconRes
+        }.getOrDefault("" to 0)
+    }
+
+    private fun decode(packageName: String, sizePx: Int, stripBackdrop: Boolean, iconRes: Int): Bitmap? {
+        val drawable = loadHighResIconDrawable(packageName, iconRes) ?: return null
         if (stripBackdrop && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && drawable is AdaptiveIconDrawable) {
             val fg = drawable.foreground
             if (fg != null) {
@@ -171,16 +184,11 @@ class IconCache(private val context: Context) {
      * и нельзя рециклить: параллельный `load()` того же пакета получит тот же
      * самый Bitmap. Поэтому для BitmapDrawable всегда делаем собственную копию.
      */
-    private fun loadHighResIconDrawable(packageName: String): Drawable? {
+    private fun loadHighResIconDrawable(packageName: String, iconRes: Int): Drawable? {
         val pm = context.packageManager
         val hiRes = runCatching {
-            val appInfo = pm.getApplicationInfo(packageName, 0)
-            val launchRes = pm.getLaunchIntentForPackage(packageName)
-                ?.resolveActivityInfo(pm, 0)
-                ?.iconResource
-                ?.takeIf { it != 0 }
-            val iconRes = launchRes ?: appInfo.icon
             if (iconRes != 0) {
+                val appInfo = pm.getApplicationInfo(packageName, 0)
                 val res = pm.getResourcesForApplication(appInfo)
                 res.getDrawableForDensity(iconRes, DisplayMetrics.DENSITY_XXXHIGH, null)
             } else {
