@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
@@ -13,22 +12,21 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import com.android.launcher9.databinding.ActivityLauncherBinding
 import com.android.launcher9.databinding.ActivityMainBinding
-import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.Locale
+import kotlinx.coroutines.withContext
 
 /**
  * Делегат нижней панели дока (`DockPrefs`), App Drawer (7 колонок + поиск + `PACKAGE_*`)
@@ -48,21 +46,52 @@ class DockDrawerDelegate(
     private val onPickWallpaperImage: () -> Unit,
     private val onWallpaperChanged: () -> Unit,
 ) {
+    private data class DockRenderKey(
+        val packages: List<String>,
+        val themedIcons: Boolean,
+        val seedRgb: Int,
+        val installedSet: Set<String>,
+    )
+
+    private data class ResolvedDockSlot(
+        val pkg: String,
+        val launch: Intent?,
+        val label: String,
+    )
+
+    private val wallpaperPicker = WallpaperPickerDelegate(
+        context = context,
+        mainBinding = mainBinding,
+        scope = scope,
+        onHidePipForModal = onHidePipForModal,
+        onRestorePipAfterModal = onRestorePipAfterModal,
+        onWallpaperChanged = onWallpaperChanged,
+    )
+
     private var drawerAdapter: AppDrawerAdapter? = null
-    private var wallpaperAdapter: RecyclerView.Adapter<RecyclerView.ViewHolder>? = null
     private var packageReceiverRegistered = false
+    private var drawerLoadJob: Job? = null
+    private var dockBuildJob: Job? = null
+    private var refreshDebounceJob: Job? = null
+    private var localeObserveJob: Job? = null
+    private var lastDockKey: DockRenderKey? = null
 
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            reloadDrawerEntries()
-            buildDock()
-            ServiceLocator.source.ensureNaviPackageSynced()
+            val action = intent?.action ?: return
+            if (action == Intent.ACTION_PACKAGE_REMOVED &&
+                intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
+            ) {
+                return
+            }
+            val pkg = intent.data?.schemeSpecificPart
+            scheduleCatalogRefresh(pkg, syncNavi = true)
         }
     }
 
     fun isDrawerVisible(): Boolean = mainBinding.panelDrawer.isVisible
     fun isOverviewVisible(): Boolean = mainBinding.overviewPanel.isVisible
-    fun isWallpaperPickerVisible(): Boolean = mainBinding.wallpaperPanel.isVisible
+    fun isWallpaperPickerVisible(): Boolean = wallpaperPicker.isVisible()
     fun closeOverview() {
         mainBinding.overviewPanel.isVisible = false
     }
@@ -70,6 +99,7 @@ class DockDrawerDelegate(
     fun bind() {
         setupDrawer()
         registerPackageReceiver()
+        observeLocaleEvents()
         buildDock()
 
         mainBinding.btnApps.setOnClickListener {
@@ -121,33 +151,77 @@ class DockDrawerDelegate(
         }
     }
 
-    fun buildDock() {
-        val pm = context.packageManager
+    fun buildDock(force: Boolean = false) {
+        dockBuildJob?.cancel()
+        dockBuildJob = scope.launch {
+            val entries = DockPrefs.load(context)
+            val palette = M3ThemeEngine.currentWallpaperPalette(context)
+            val themedIcons = M3ThemeEngine.isDrawerThemedIconsEnabled(context)
+
+            val resolved = withContext(Dispatchers.IO) {
+                val catalog = AppCatalogLoader.loadEntries(context)
+                val catalogMap = catalog.associateBy { it.pkg }
+                val pm = context.packageManager
+                entries.map { pkg ->
+                    val launch = pm.getLaunchIntentForPackage(pkg)
+                    val label = if (launch != null) {
+                        catalogMap[pkg]?.label ?: runCatching {
+                            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                        }.getOrDefault(pkg)
+                    } else {
+                        pkg
+                    }
+                    ResolvedDockSlot(pkg = pkg, launch = launch, label = label)
+                }
+            }
+
+            val installedSet = resolved.mapNotNull { slot ->
+                if (slot.launch != null) slot.pkg else null
+            }.toSet()
+            val key = DockRenderKey(
+                packages = entries,
+                themedIcons = themedIcons,
+                seedRgb = palette.seedRgb,
+                installedSet = installedSet,
+            )
+            if (!force && lastDockKey == key && binding.appRow.childCount > 0) {
+                return@launch
+            }
+            lastDockKey = key
+            renderDockViews(resolved, palette, themedIcons)
+        }
+    }
+
+    private fun renderDockViews(
+        resolved: List<ResolvedDockSlot>,
+        palette: M3ColorPalette,
+        themedIcons: Boolean,
+    ) {
         val iconPx = context.resources.getDimensionPixelSize(R.dimen.dock_icon_size)
         val inflater = LayoutInflater.from(context)
-        val palette = M3ThemeEngine.currentWallpaperPalette(context)
-        val themedIcons = M3ThemeEngine.isDrawerThemedIconsEnabled(context)
-        val entries = DockPrefs.load(context)
         binding.appRow.removeAllViews()
-        entries.forEachIndexed { index, pkg ->
-            val launch = pm.getLaunchIntentForPackage(pkg)
+        resolved.forEachIndexed { index, slot ->
             val item = inflater.inflate(R.layout.item_dock_app, binding.appRow, false)
             val icon = item.findViewById<ImageView>(R.id.ivDockIcon)
             val label = item.findViewById<TextView>(R.id.tvDockLabel)
+            val launch = slot.launch
             if (launch != null) {
                 M3ThemeEngine.applyAppIconStyle(icon, label, themedIcons, palette)
-                label.text = runCatching {
-                    pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0))
-                }.getOrDefault(pkg)
+                label.text = slot.label
                 item.setOnClickListener {
                     onExternalLaunch()
                     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     context.startActivity(launch)
                 }
-                scope.launch {
-                    ServiceLocator.icons.load(pkg, iconPx, stripBackdrop = themedIcons)
-                        ?.let { icon.setImageBitmap(it) }
-                        ?: icon.setImageResource(R.drawable.ic_apps)
+                val cached = ServiceLocator.icons.peek(slot.pkg, iconPx, stripBackdrop = themedIcons)
+                if (cached != null) {
+                    icon.setImageBitmap(cached)
+                } else {
+                    scope.launch {
+                        ServiceLocator.icons.load(slot.pkg, iconPx, stripBackdrop = themedIcons)
+                            ?.let { icon.setImageBitmap(it) }
+                            ?: icon.setImageResource(R.drawable.ic_apps)
+                    }
                 }
             } else {
                 bindDockAddAppearance(icon, label, palette)
@@ -159,13 +233,13 @@ class DockDrawerDelegate(
                 }
             }
             item.setOnLongClickListener {
-                showDockItemMenu(pkg)
+                showDockItemMenu(slot.pkg)
                 true
             }
             binding.appRow.addView(item)
         }
         // Если пользователь убрал слоты из дока (меньше 5), показываем кнопку «+» для добавления.
-        if (entries.size < DockPrefs.DEFAULT.size) {
+        if (resolved.size < DockPrefs.DEFAULT.size) {
             val addItem = inflater.inflate(R.layout.item_dock_app, binding.appRow, false)
             val icon = addItem.findViewById<ImageView>(R.id.ivDockIcon)
             val label = addItem.findViewById<TextView>(R.id.tvDockLabel)
@@ -213,6 +287,10 @@ class DockDrawerDelegate(
     }
 
     fun destroy() {
+        drawerLoadJob?.cancel()
+        dockBuildJob?.cancel()
+        refreshDebounceJob?.cancel()
+        localeObserveJob?.cancel()
         if (packageReceiverRegistered) {
             context.unregisterReceiver(packageReceiver)
             packageReceiverRegistered = false
@@ -247,20 +325,51 @@ class DockDrawerDelegate(
         reloadDrawerEntries()
     }
 
-    private fun reloadDrawerEntries() {
-        val pm = context.packageManager
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val entries = pm.queryIntentActivities(intent, 0)
-            .filter { it.activityInfo.packageName != context.packageName }
-            .map {
-                AppDrawerAdapter.AppEntry(
-                    pkg = it.activityInfo.packageName,
-                    label = it.loadLabel(pm).toString(),
-                )
+    private fun reloadDrawerEntries(forceRefresh: Boolean = false) {
+        AppCatalogLoader.peekCached()?.takeIf { !forceRefresh }?.let { cached ->
+            applyDrawerEntries(cached)
+            return
+        }
+        drawerLoadJob?.cancel()
+        drawerLoadJob = scope.launch {
+            val entries = AppCatalogLoader.loadEntries(context, forceRefresh = forceRefresh)
+            applyDrawerEntries(entries)
+        }
+    }
+
+    private fun applyDrawerEntries(entries: List<AppDrawerAdapter.AppEntry>) {
+        val adapter = drawerAdapter ?: return
+        adapter.setEntries(entries)
+        val query = mainBinding.etDrawerSearch.text?.toString().orEmpty()
+        if (query.isNotBlank()) {
+            adapter.filter(query)
+        }
+    }
+
+    private fun scheduleCatalogRefresh(pkg: String?, syncNavi: Boolean) {
+        AppCatalogLoader.invalidate(pkg, evictIcon = true)
+        refreshDebounceJob?.cancel()
+        refreshDebounceJob = scope.launch {
+            delay(150L)
+            reloadDrawerEntries(forceRefresh = true)
+            buildDock(force = true)
+            if (syncNavi) {
+                withContext(Dispatchers.IO) {
+                    ServiceLocator.source.ensureNaviPackageSynced()
+                }
             }
-            .distinctBy { it.pkg }
-            .sortedBy { it.label.lowercase(Locale.getDefault()) }
-        drawerAdapter?.setEntries(entries)
+        }
+    }
+
+    private fun observeLocaleEvents() {
+        localeObserveJob?.cancel()
+        localeObserveJob = scope.launch {
+            PipEvents.events.collect { event ->
+                if (event == "locale") {
+                    scheduleCatalogRefresh(pkg = null, syncNavi = false)
+                }
+            }
+        }
     }
 
     fun refreshDrawerStyle() {
@@ -361,54 +470,13 @@ class DockDrawerDelegate(
     }
 
     fun hideWallpaperPicker() {
-        if (!mainBinding.wallpaperPanel.isVisible) return
-        mainBinding.wallpaperPanel.isVisible = false
-        onRestorePipAfterModal()
+        wallpaperPicker.hide()
     }
 
     private fun setWallpaper() {
         mainBinding.overviewPanel.isVisible = false
         onCloseMenus()
-        if (wallpaperAdapter == null) {
-            val presets = WallpaperStore.PRESETS
-            val adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-                override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-                    val item = LayoutInflater.from(parent.context)
-                        .inflate(R.layout.item_wallpaper_preset, parent, false)
-                    return object : RecyclerView.ViewHolder(item) {}
-                }
-
-                override fun getItemCount(): Int = presets.size
-
-                override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-                    val preset = presets[position]
-                    val card = holder.itemView as MaterialCardView
-                    val bg = holder.itemView.findViewById<View>(R.id.viewPresetBg)
-                    val title = holder.itemView.findViewById<TextView>(R.id.tvPresetTitle)
-                    bg.background = WallpaperStore.makePresetDrawable(preset)
-                    title.text = preset.title
-                    val isSelected = preset.id == WallpaperStore.currentSelection(context)
-                    val activeBorder = M3ThemeEngine.currentWallpaperPalette(context).primary
-                    card.strokeColor = if (isSelected) activeBorder else Color.TRANSPARENT
-                    card.strokeWidth = if (isSelected) 4 else 0
-                    card.setOnClickListener {
-                        WallpaperStore.selectPreset(context, preset.id)
-                        WallpaperStore.apply(context, mainBinding.mainRoot)
-                        onWallpaperChanged()
-                        notifyDataSetChanged()
-                    }
-                }
-            }
-            mainBinding.rvWallpaperBar.layoutManager =
-                LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
-            mainBinding.rvWallpaperBar.adapter = adapter
-            wallpaperAdapter = adapter
-        } else {
-            wallpaperAdapter?.notifyDataSetChanged()
-        }
-        onHidePipForModal()
-        mainBinding.wallpaperPanel.bringToFront()
-        mainBinding.wallpaperPanel.isVisible = true
+        wallpaperPicker.show()
     }
 
     private fun registerPackageReceiver() {

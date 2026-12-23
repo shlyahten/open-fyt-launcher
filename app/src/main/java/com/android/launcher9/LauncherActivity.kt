@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
  * Главный экран аналога com.android.launcher8 (координатор делегатов UI).
@@ -31,6 +32,8 @@ class LauncherActivity : AppCompatActivity() {
     private lateinit var mediaCards: MediaCardsDelegate
     private lateinit var topBar: TopBarDelegate
 
+    private var lastAppliedThemeKey: Pair<String, Boolean>? = null
+
     private val pickWallpaperLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -38,8 +41,8 @@ class LauncherActivity : AppCompatActivity() {
         scope.launch {
             val saved = WallpaperStore.importCustomImage(this@LauncherActivity, uri)
             if (saved) {
-                WallpaperStore.apply(this@LauncherActivity, mainBinding.mainRoot)
-                applyDynamicTheme()
+                WallpaperStore.applyAsync(this@LauncherActivity, mainBinding.mainRoot)
+                applyDynamicTheme(force = true)
                 UiUtils.toast(this@LauncherActivity, getString(R.string.wallpaper_applied))
             } else {
                 UiUtils.toast(this@LauncherActivity, "Не удалось загрузить изображение")
@@ -51,7 +54,9 @@ class LauncherActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         mainBinding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(mainBinding.root)
-        WallpaperStore.apply(this, mainBinding.mainRoot)
+        scope.launch {
+            WallpaperStore.applyAsync(this@LauncherActivity, mainBinding.mainRoot)
+        }
         binding = ActivityLauncherBinding.inflate(layoutInflater)
         mainBinding.screenContainer.addView(binding.root)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -79,6 +84,7 @@ class LauncherActivity : AppCompatActivity() {
             },
         )
         UiUtils.setPipModalHooks(
+            host = this,
             onHide = { pipUi.hidePipForModal() },
             onRestore = { pipUi.restorePipAfterModal() },
         )
@@ -97,7 +103,7 @@ class LauncherActivity : AppCompatActivity() {
                 pipUi.onExternalLaunch()
                 pickWallpaperLauncher.launch(arrayOf("image/*"))
             },
-            onWallpaperChanged = { applyDynamicTheme() },
+            onWallpaperChanged = { applyDynamicTheme(force = true) },
         )
         mediaCards = MediaCardsDelegate(
             context = this,
@@ -116,7 +122,7 @@ class LauncherActivity : AppCompatActivity() {
         dockDrawer.bind()
         mediaCards.bind()
         topBar.bind()
-        applyDynamicTheme()
+        applyDynamicTheme(force = true)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -130,12 +136,33 @@ class LauncherActivity : AppCompatActivity() {
         })
     }
 
-    private fun applyDynamicTheme() {
-        val palette = M3ThemeEngine.currentWallpaperPalette(this)
-        M3ThemeEngine.applyGlobalTheme(mainBinding, binding, palette)
-        mediaCards.onGlobalPaletteChanged(palette)
-        dockDrawer.refreshDrawerStyle()
+    private fun currentWallpaperThemeKey(): String {
+        val selection = WallpaperStore.currentSelection(this)
+        return if (selection == WallpaperStore.MODE_CUSTOM) {
+            val file = File(filesDir, "custom_wallpaper.jpg")
+            "custom:${file.lastModified()}:${file.length()}"
+        } else {
+            "preset:$selection"
+        }
+    }
+
+    private fun applyDynamicTheme(force: Boolean = false) {
+        val themeKey = currentWallpaperThemeKey() to M3ThemeEngine.isDrawerThemedIconsEnabled(this)
+        if (force || lastAppliedThemeKey != themeKey) {
+            lastAppliedThemeKey = themeKey
+            val palette = M3ThemeEngine.currentWallpaperPalette(this)
+            M3ThemeEngine.applyGlobalTheme(mainBinding, binding, palette)
+            mediaCards.onGlobalPaletteChanged(palette)
+            dockDrawer.refreshDrawerStyle()
+        }
+        // Док имеет собственную dirty-проверку (DockPrefs, themedIcons, seedRgb, installedSet).
         dockDrawer.buildDock()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        topBar.onStart()
+        mediaCards.onStart()
     }
 
     override fun onResume() {
@@ -145,12 +172,12 @@ class LauncherActivity : AppCompatActivity() {
         ServiceLocator.sound.start()
         ServiceLocator.source.start()
         ServiceLocator.source.ensureNaviPackageSynced()
-        topBar.registerVolumeReceiver()
+        topBar.onResume()
         mediaCards.registerPowerampReceiver()
+        mediaCards.onResume()
         startAnimations()
         applyDynamicTheme()
         pipUi.onResume()
-        topBar.updateVolumeText()
     }
 
     override fun onPause() {
@@ -160,18 +187,28 @@ class LauncherActivity : AppCompatActivity() {
         dockDrawer.hideWallpaperPicker()
         dockDrawer.closeOverview()
         pipUi.onPause()
-        topBar.unregisterVolumeReceiver()
+        topBar.onPause()
+        mediaCards.onPause()
         mediaCards.unregisterPowerampReceiver()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        topBar.onStop()
+        mediaCards.onStop()
     }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         @Suppress("DEPRECATION")
-        val shouldClear = level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+        val shouldClearCaches = level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
             level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
             level == ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
             level == ComponentCallbacks2.TRIM_MEMORY_COMPLETE
-        if (shouldClear) {
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN || shouldClearCaches) {
+            WallpaperStore.trimMemory()
+        }
+        if (shouldClearCaches) {
             ArtworkLoader.clear()
             RadioLogoRepository.clear()
             ServiceLocator.icons.clear()
@@ -180,12 +217,15 @@ class LauncherActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        UiUtils.clearPipModalHooks(this)
         dockDrawer.destroy()
         topBar.stop()
-        ServiceLocator.radio.shutdown()
-        ServiceLocator.bt.shutdown()
-        ServiceLocator.sound.shutdown()
-        ServiceLocator.source.shutdown()
+        if (!isChangingConfigurations) {
+            ServiceLocator.radio.shutdown()
+            ServiceLocator.bt.shutdown()
+            ServiceLocator.sound.shutdown()
+            ServiceLocator.source.shutdown()
+        }
         mediaCards.destroy()
         scope.cancel()
     }

@@ -1,8 +1,10 @@
 package com.android.launcher9
 
 import android.content.Context
+import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * Аудио-модуль FYT `com.syu.ms.sound` (index 4): громкость MCU `0..36` и mute.
@@ -30,12 +32,15 @@ class SoundController(context: Context) {
         callbackCodes = REGISTER_CODES,
     ) { code, ints, _, _ ->
         val first = ints?.firstOrNull() ?: return@FytModuleClient
-        System.err.println("L9 SOUND CB code=$code ints=" + ints.joinToString())
-        val s = _state.value
-        _state.value = when (code) {
-            FytSound.Cb.VOLUME -> s.copy(volume = first.coerceIn(0, FytSound.MAX_VOLUME))
-            FytSound.Cb.MUTE -> s.copy(muted = first != 0)
-            else -> s
+        if (Log.isLoggable(TAG, Log.VERBOSE)) {
+            Log.v(TAG, "cb code=$code ints=${ints.joinToString()}")
+        }
+        _state.update { s ->
+            when (code) {
+                FytSound.Cb.VOLUME -> s.copy(volume = first.coerceIn(0, FytSound.MAX_VOLUME))
+                FytSound.Cb.MUTE -> s.copy(muted = first != 0)
+                else -> s
+            }
         }
     }
 
@@ -46,7 +51,7 @@ class SoundController(context: Context) {
     fun setVolume(volume: Int) {
         val clamped = volume.coerceIn(0, FytSound.MAX_VOLUME)
         client.command(FytSound.Cmd.VOLUME, intArrayOf(clamped))
-        _state.value = _state.value.copy(volume = clamped)
+        _state.update { it.copy(volume = clamped) }
     }
 
     fun volumeUp() = client.command(FytSound.Cmd.VOLUME, intArrayOf(-1))
@@ -55,11 +60,11 @@ class SoundController(context: Context) {
     fun setMuted(muted: Boolean) {
         val code = if (muted) FytSound.Cmd.MUTE_ON else FytSound.Cmd.MUTE_OFF
         client.command(FytSound.Cmd.VOLUME, intArrayOf(code))
-        _state.value = _state.value.copy(muted = muted)
+        _state.update { it.copy(muted = muted) }
     }
 
     fun toggleMute() {
         client.command(FytSound.Cmd.VOLUME, intArrayOf(FytSound.Cmd.MUTE_TOGGLE))
-        _state.value = _state.value.copy(muted = !_state.value.muted)
+        _state.update { it.copy(muted = !it.muted) }
     }
 }

@@ -1,8 +1,10 @@
 package com.android.launcher9
 
 import android.content.Context
+import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * MAIN-модуль FYT `com.syu.ms.main` (index 0): активный источник (`APP_ID`).
@@ -32,12 +34,14 @@ class SourceController(private val appContext: Context) {
         when (code) {
             FytMain.CB_APP_ID -> {
                 val appId = ints?.firstOrNull() ?: return@FytModuleClient
-                System.err.println("L9 MAIN CB appId=$appId")
-                _state.value = _state.value.copy(appId = appId)
+                if (Log.isLoggable(TAG, Log.VERBOSE)) {
+                    Log.v(TAG, "cb appId=$appId")
+                }
+                _state.update { it.copy(appId = appId) }
             }
             FytMain.CB_NAVI_PKG -> {
                 val reported = strs?.firstOrNull().orEmpty()
-                _state.value = _state.value.copy(naviPackage = reported)
+                _state.update { it.copy(naviPackage = reported) }
                 ensureNaviPackageSynced()
             }
         }
@@ -59,7 +63,7 @@ class SourceController(private val appContext: Context) {
         SystemProps.set(PROP_EMBEDDED_PKG, pkg)
         SystemProps.set(PROP_EMBEDDED_WINDOW, "false")
         client.command(FytMain.CMD_NAVI_PKG, strs = arrayOf(pkg))
-        _state.value = _state.value.copy(naviPackage = pkg)
+        _state.update { it.copy(naviPackage = pkg) }
     }
 
     /** Восстанавливает навигационное приложение, если `com.syu.ms` сбросил его при обновлении APK. */

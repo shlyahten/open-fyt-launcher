@@ -3,9 +3,11 @@ package com.android.launcher9
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.view.View
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -21,6 +23,8 @@ object WallpaperStore {
     private const val PREFS = "launcher9_wallpaper"
     private const val KEY_MODE = "mode"
     private const val KEY_PRESET = "preset_id"
+    private const val KEY_CUSTOM_SEED_RGB = "custom_seed_rgb"
+    private const val KEY_CUSTOM_SEED_STAMP = "custom_seed_stamp"
     private const val MODE_PRESET = "preset"
     const val MODE_CUSTOM = "custom"
     private const val CUSTOM_FILE = "custom_wallpaper.jpg"
@@ -82,6 +86,7 @@ object WallpaperStore {
         ),
     )
 
+    @Volatile
     private var cachedCustomBitmap: Bitmap? = null
 
     fun currentSelection(context: Context): String {
@@ -125,34 +130,86 @@ object WallpaperStore {
         target.background = makePresetDrawable(preset)
     }
 
+    /**
+     * Асинхронно применяет обои без синхронного декодирования `2000×1200` JPEG на Main thread.
+     * Встроенные градиенты применяются мгновенно; пользовательское фото декодируется на [Dispatchers.IO].
+     */
+    suspend fun applyAsync(context: Context, target: View) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString(KEY_MODE, MODE_PRESET) == MODE_CUSTOM) {
+            val file = File(context.filesDir, CUSTOM_FILE)
+            if (file.exists()) {
+                val bmp = cachedCustomBitmap?.takeIf { !it.isRecycled }
+                    ?: withContext(Dispatchers.IO) { decodeCustomFile(file) }
+                        ?.also { decoded ->
+                            if (currentSelection(context) == MODE_CUSTOM) {
+                                cachedCustomBitmap = decoded
+                            }
+                        }
+                if (bmp != null && currentSelection(context) == MODE_CUSTOM) {
+                    target.background = BitmapDrawable(context.resources, bmp)
+                    return
+                }
+            }
+        }
+        clearCustomCache()
+        val preset = findPreset(prefs.getString(KEY_PRESET, PRESETS.first().id))
+        target.background = makePresetDrawable(preset)
+    }
+
     suspend fun importCustomImage(context: Context, uri: Uri): Boolean =
         withContext(Dispatchers.IO) {
             runCatching {
-                val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: return@withContext false
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
-                val opts = BitmapFactory.Options().apply {
-                    inSampleSize = calcWallpaperSampleSize(bounds.outWidth, bounds.outHeight, MAX_W, MAX_H)
-                    inPreferredConfig = Bitmap.Config.RGB_565
-                }
-                val decoded = BitmapFactory.decodeByteArray(raw, 0, raw.size, opts)
-                    ?: return@withContext false
+                val decoded = decodeUriSampled(context, uri) ?: return@withContext false
                 val fitted = scaleToMax(decoded, MAX_W, MAX_H)
-                if (fitted !== decoded) decoded.recycle()
+                if (fitted !== decoded && !decoded.isRecycled) decoded.recycle()
 
+                val seedRgb = M3ThemeEngine.extractSeedFromBitmap(fitted)
                 val dst = File(context.filesDir, CUSTOM_FILE)
                 FileOutputStream(dst).use { out ->
                     fitted.compress(Bitmap.CompressFormat.JPEG, 90, out)
                 }
-                clearCustomCache()
-                cachedCustomBitmap = fitted
+                val cacheBitmap = if (fitted.config != Bitmap.Config.RGB_565) {
+                    val rgb565 = fitted.copy(Bitmap.Config.RGB_565, false)
+                    if (rgb565 != null) {
+                        if (!fitted.isRecycled) fitted.recycle()
+                        rgb565
+                    } else {
+                        fitted
+                    }
+                } else {
+                    fitted
+                }
+                cachedCustomBitmap = cacheBitmap
                 context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                     .putString(KEY_MODE, MODE_CUSTOM)
+                    .putInt(KEY_CUSTOM_SEED_RGB, seedRgb)
+                    .putString(KEY_CUSTOM_SEED_STAMP, customFileStamp(dst))
                     .apply()
                 true
             }.getOrDefault(false)
         }
+
+    /** Возвращает сохранённый `seedRgb` для актуального `custom_wallpaper.jpg`, если он уже вычислен. */
+    fun readCustomSeedRgb(context: Context): Int? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.contains(KEY_CUSTOM_SEED_RGB)) return null
+        val file = File(context.filesDir, CUSTOM_FILE)
+        if (!file.exists()) return null
+        val savedStamp = prefs.getString(KEY_CUSTOM_SEED_STAMP, null)
+        if (savedStamp != customFileStamp(file)) return null
+        return prefs.getInt(KEY_CUSTOM_SEED_RGB, 0)
+    }
+
+    /** Сохраняет `seedRgb` для текущего `custom_wallpaper.jpg` (резервный путь при миграции). */
+    fun writeCustomSeedRgb(context: Context, seedRgb: Int) {
+        val file = File(context.filesDir, CUSTOM_FILE)
+        if (!file.exists()) return
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_CUSTOM_SEED_RGB, seedRgb)
+            .putString(KEY_CUSTOM_SEED_STAMP, customFileStamp(file))
+            .apply()
+    }
 
     fun peekOrLoadSeedBitmap(context: Context): Bitmap? {
         cachedCustomBitmap?.takeIf { !it.isRecycled }?.let { return it }
@@ -165,8 +222,41 @@ object WallpaperStore {
         cachedCustomBitmap = null
     }
 
+    /** Освобождает кэшированную ссылку без ручного `.recycle()` (битмап может отображаться во View). */
+    fun trimMemory() {
+        clearCustomCache()
+    }
+
     internal fun findPreset(id: String?): Preset =
         PRESETS.firstOrNull { it.id == id } ?: PRESETS.first()
+
+    private fun customFileStamp(file: File): String = "${file.lastModified()}:${file.length()}"
+
+    private fun decodeUriSampled(context: Context, uri: Uri): Bitmap? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val source = ImageDecoder.createSource(context.contentResolver, uri)
+            return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE)
+                decoder.setMemorySizePolicy(ImageDecoder.MEMORY_POLICY_LOW_RAM)
+                val sample = calcWallpaperSampleSize(info.size.width, info.size.height, MAX_W, MAX_H)
+                if (sample > 1) {
+                    decoder.setTargetSampleSize(sample)
+                }
+            }
+        }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, bounds)
+        } ?: return null
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = calcWallpaperSampleSize(bounds.outWidth, bounds.outHeight, MAX_W, MAX_H)
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        return context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, opts)
+        }
+    }
 
     private fun decodeCustomFile(file: File): Bitmap? = runCatching {
         val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }

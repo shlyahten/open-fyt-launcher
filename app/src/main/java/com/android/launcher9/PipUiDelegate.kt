@@ -16,8 +16,12 @@ import androidx.core.view.isVisible
 import com.android.launcher9.databinding.ActivityLauncherBinding
 import com.android.launcher9.databinding.ActivityMainBinding
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Делегат MPIP-области, левой панели слотов `llMenuPip` и снимка `ivPipTemp` (`PixelCopy`).
@@ -33,7 +37,14 @@ class PipUiDelegate(
         private const val TAG = "Launcher9"
         /** Не чаще одного автозапуска PiP за интервал (защита от цикла HOME → фуллскрин). */
         private const val AUTO_PIP_RETRY_MS = 30_000L
+        private const val AUTO_PIP_COLD_DELAY_MS = 400L
     }
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var scope: CoroutineScope? = null
+    private var autoPipJob: Job? = null
+    private var showStackJob: Job? = null
+    private var pipLabelJob: Job? = null
 
     private var pipStackVisible = false
     private var pipSnapshotBitmap: Bitmap? = null
@@ -55,6 +66,7 @@ class PipUiDelegate(
     )
 
     fun bind(scope: CoroutineScope) {
+        this.scope = scope
         mainBinding.btnPip.setOnClickListener { openPipMenu() }
         mainBinding.mBackBtn.setOnClickListener { closeMenus() }
         mainBinding.btnNavi.setOnClickListener { openNaviFullscreen() }
@@ -118,22 +130,26 @@ class PipUiDelegate(
             retryWindowExpired
         if (autoPipAllowed && !autoPipPending) {
             autoPipPending = true
-            // На холодном старте ждём первый layout, иначе startActivity не попадёт в MPIP.
-            binding.pipContainer.postDelayed({
+            autoPipJob?.cancel()
+            // На холодном старте ждём 400 мс после layout, без чтения isStackVisible().
+            autoPipJob = scope?.launch {
+                delay(AUTO_PIP_COLD_DELAY_MS)
                 autoPipPending = false
                 if (isActivityResumed && !activity.isFinishing && !activity.isDestroyed &&
                     !pipStackVisible &&
                     SettingsActivity.isAutoPipEnabled(activity) &&
-                    ServiceLocator.pip.isInstalled()) {
+                    ServiceLocator.pip.isInstalled()
+                ) {
                     startPip()
                 }
-            }, 400)
+            }
         }
         updatePipLabel(ServiceLocator.pip.pipPackage())
     }
 
     fun onPause() {
         isActivityResumed = false
+        cancelPendingPipJobs()
         closeMenus()
         clearSnapshot()
         // Скрываем оверлей камеры и MPIP-стек при уходе с HOME, чтобы окно навигатора
@@ -147,6 +163,7 @@ class PipUiDelegate(
     }
 
     fun onExternalLaunch() {
+        cancelPendingPipJobs()
         if (ServiceLocator.pip.isCameraPipVisible()) {
             ServiceLocator.pip.setCameraPipVisible(false)
         } else if (!launchingFullscreenPip && !ServiceLocator.pip.isCameraPipPackage()) {
@@ -192,6 +209,14 @@ class PipUiDelegate(
                 restoreActivePipLayer()
             }
         }
+    }
+
+    private fun cancelPendingPipJobs() {
+        autoPipJob?.cancel()
+        autoPipJob = null
+        autoPipPending = false
+        showStackJob?.cancel()
+        showStackJob = null
     }
 
     private fun hideActivePipLayer(): Boolean =
@@ -261,8 +286,9 @@ class PipUiDelegate(
             UiUtils.toast(activity, "Слот ${slot.label} не настроен")
             return
         }
-        captureSnapshot()
+        cancelPendingPipJobs()
         closeMenus()
+        clearSnapshot()
         ServiceLocator.pip.updateRectFrom(binding.pipContainer)
         lastAutoPipAt = SystemClock.elapsedRealtime()
         if (ServiceLocator.pip.startPipPackage(pkg)) {
@@ -274,7 +300,6 @@ class PipUiDelegate(
         } else {
             UiUtils.toast(activity, "Не установлено: $pkg")
         }
-        binding.ivPipTemp.post { clearSnapshot() }
     }
 
     private fun captureSnapshot() {
@@ -296,17 +321,13 @@ class PipUiDelegate(
                 }
                 pendingPipSnapshot = null
                 if (result == PixelCopy.SUCCESS) {
-                    val previous = pipSnapshotBitmap
                     pipSnapshotBitmap = bitmap
                     binding.ivPipTemp.setImageBitmap(bitmap)
                     binding.ivPipTemp.isVisible = true
-                    if (previous !== null && previous !== bitmap && !previous.isRecycled) {
-                        previous.recycle()
-                    }
                 } else {
                     if (!bitmap.isRecycled) bitmap.recycle()
                 }
-            }, Handler(Looper.getMainLooper()))
+            }, mainHandler)
         } catch (t: Throwable) {
             Log.w(TAG, "PixelCopy failed", t)
             if (pendingPipSnapshot === bitmap) pendingPipSnapshot = null
@@ -317,7 +338,7 @@ class PipUiDelegate(
     private fun clearSnapshot() {
         binding.ivPipTemp.setImageBitmap(null)
         binding.ivPipTemp.isVisible = false
-        pipSnapshotBitmap?.let { if (!it.isRecycled) it.recycle() }
+        // Не вызываем .recycle() на битмапе, который был передан ImageView (RenderThread race).
         pipSnapshotBitmap = null
         pendingPipSnapshot = null
     }
@@ -367,6 +388,7 @@ class PipUiDelegate(
     }
 
     private fun startPip(allowRetry: Boolean = true) {
+        cancelPendingPipJobs()
         if (!ServiceLocator.pip.isInstalled()) {
             UiUtils.toast(activity, "Нет приложения для PiP: ${ServiceLocator.pip.pipPackage()}")
             return
@@ -386,36 +408,49 @@ class PipUiDelegate(
     }
 
     private fun showPipStackWhenReady(allowRetry: Boolean) {
-        binding.pipContainer.postDelayed({
-            if (!isActivityResumed || activity.isFinishing || activity.isDestroyed) return@postDelayed
+        showStackJob?.cancel()
+        showStackJob = scope?.launch {
+            delay(350L)
+            if (!isActivityResumed || activity.isFinishing || activity.isDestroyed) return@launch
             ServiceLocator.pip.showStack()
-            binding.pipContainer.postDelayed({
-                if (!isActivityResumed || activity.isFinishing || activity.isDestroyed) return@postDelayed
-                if (!ServiceLocator.pip.isStackVisible()) {
-                    if (allowRetry) {
-                        Log.w(TAG, "pip: stack invisible, retry start")
-                        pipStackVisible = false
-                        startPip(allowRetry = false)
-                    } else {
-                        Log.w(TAG, "pip: stack still invisible")
-                    }
+            delay(700L)
+            if (!isActivityResumed || activity.isFinishing || activity.isDestroyed) return@launch
+            if (!ServiceLocator.pip.isStackVisible()) {
+                if (allowRetry) {
+                    Log.w(TAG, "pip: stack invisible, retry start")
+                    pipStackVisible = false
+                    startPip(allowRetry = false)
+                } else {
+                    Log.w(TAG, "pip: stack still invisible")
                 }
-            }, 700)
-        }, 350)
+            }
+        }
     }
 
     private fun updatePipLabel(pkg: String?) {
+        pipLabelJob?.cancel()
         if (pkg == null) {
             binding.tvPipApp.text = activity.getString(R.string.pip_idle)
             binding.tvPipStatusTitle.text = activity.getString(R.string.pip_idle_title)
             binding.tvPipHint.text = activity.getString(R.string.pip_idle_hint)
             return
         }
-        binding.tvPipApp.text = runCatching {
-            val info = activity.packageManager.getApplicationInfo(pkg, 0)
-            activity.packageManager.getApplicationLabel(info).toString()
-        }.getOrDefault(pkg)
         binding.tvPipStatusTitle.text = activity.getString(R.string.pip_waiting_title)
         binding.tvPipHint.text = activity.getString(R.string.pip_waiting_hint)
+        val cached = AppCatalogLoader.cachedLabel(pkg)
+        if (cached != null) {
+            binding.tvPipApp.text = cached
+            return
+        }
+        binding.tvPipApp.text = pkg
+        pipLabelJob = scope?.launch {
+            val resolved = withContext(Dispatchers.IO) {
+                runCatching {
+                    val info = activity.packageManager.getApplicationInfo(pkg, 0)
+                    activity.packageManager.getApplicationLabel(info).toString()
+                }.getOrDefault(pkg)
+            }
+            binding.tvPipApp.text = resolved
+        }
     }
 }

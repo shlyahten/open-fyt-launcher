@@ -9,6 +9,7 @@ import android.util.Log
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import java.util.Locale
 
 /**
@@ -82,8 +83,10 @@ class RadioController(private val context: Context) {
     )
 
     private val prefs by lazy { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
+    private val radioType: String by lazy { SystemProps.get(FytRadio.PROP_RADIO_TYPE, "") }
     private val _state = MutableStateFlow(restoreLastStation())
     val state: StateFlow<State> = _state
+    private val keepAliveLock = Any()
     private var keepAliveBound = false
 
     private val keepAliveConnection = object : ServiceConnection {
@@ -139,44 +142,53 @@ class RadioController(private val context: Context) {
         if (Log.isLoggable(TAG, Log.VERBOSE)) {
             Log.v(TAG, "callback code=$code ints=${ints?.joinToString()} strs=${strs?.joinToString()}")
         }
-        val s = _state.value
         val first = ints?.firstOrNull()
         val text = strs?.firstOrNull().orEmpty()
-        val updated = when (code) {
-            FytRadio.Cb.BAND -> {
-                if (first != null && first >= 0) s.copy(band = first) else s
+        var changedState: State? = null
+        _state.update { s ->
+            val updated = when (code) {
+                FytRadio.Cb.BAND -> {
+                    if (first != null && first >= 0) s.copy(band = first) else s
+                }
+                FytRadio.Cb.FREQUENCY -> applyRadioFrequency(s, first)
+                FytRadio.Cb.AREA -> s.copy(area = first)
+                FytRadio.Cb.STATION_ID -> s.copy(stationId = first)
+                FytRadio.Cb.PTY -> s.copy(pty = first)
+                FytRadio.Cb.RDS_TEXT -> s.copy(rdsText = text)
+                FytRadio.Cb.PS_NAME -> s.copy(psName = text)
+                FytRadio.Cb.RDS_ENABLE -> s.copy(rdsEnabled = (first ?: 0) != 0)
+                FytRadio.Cb.STEREO -> s.copy(stereo = (first ?: 0) == 1)
+                FytRadio.Cb.LOC -> s.copy(loc = (first ?: 0) != 0)
+                FytRadio.Cb.SCAN_ACTIVE -> s.copy(scanning = (first ?: 0) != 0)
+                FytRadio.Cb.SEARCH_ACTIVE -> s.copy(searching = (first ?: 0) != 0)
+                FytRadio.Cb.STREAM_MUTE -> s.copy(muted = (first ?: 0) != 0)
+                FytRadio.Cb.PRESET_FREQUENCY -> {
+                    val stationId = ints?.getOrNull(0)
+                    val freq = ints?.getOrNull(1)
+                    if (stationId != null && freq != null) {
+                        s.copy(presetFrequencies = s.presetFrequencies + (stationId to freq))
+                    } else s
+                }
+                FytRadio.Cb.PRESET_NAME -> {
+                    val stationId = ints?.firstOrNull()
+                    if (stationId != null && text.isNotBlank()) {
+                        s.copy(presetNames = s.presetNames + (stationId to text))
+                    } else s
+                }
+                else -> s
             }
-            FytRadio.Cb.FREQUENCY -> applyRadioFrequency(s, first)
-            FytRadio.Cb.AREA -> s.copy(area = first)
-            FytRadio.Cb.STATION_ID -> s.copy(stationId = first)
-            FytRadio.Cb.PTY -> s.copy(pty = first)
-            FytRadio.Cb.RDS_TEXT -> s.copy(rdsText = text)
-            FytRadio.Cb.PS_NAME -> s.copy(psName = text)
-            FytRadio.Cb.RDS_ENABLE -> s.copy(rdsEnabled = (first ?: 0) != 0)
-            FytRadio.Cb.STEREO -> s.copy(stereo = (first ?: 0) == 1)
-            FytRadio.Cb.LOC -> s.copy(loc = (first ?: 0) != 0)
-            FytRadio.Cb.SCAN_ACTIVE -> s.copy(scanning = (first ?: 0) != 0)
-            FytRadio.Cb.SEARCH_ACTIVE -> s.copy(searching = (first ?: 0) != 0)
-            FytRadio.Cb.STREAM_MUTE -> s.copy(muted = (first ?: 0) != 0)
-            FytRadio.Cb.PRESET_FREQUENCY -> {
-                val stationId = ints?.getOrNull(0)
-                val freq = ints?.getOrNull(1)
-                if (stationId != null && freq != null) {
-                    s.copy(presetFrequencies = s.presetFrequencies + (stationId to freq))
-                } else s
+            if (updated == s) {
+                changedState = null
+                s
+            } else {
+                changedState = updated
+                updated
             }
-            FytRadio.Cb.PRESET_NAME -> {
-                val stationId = ints?.firstOrNull()
-                if (stationId != null && text.isNotBlank()) {
-                    s.copy(presetNames = s.presetNames + (stationId to text))
-                } else s
-            }
-            else -> s
         }
-        _state.value = updated
+        val finalState = changedState ?: return
         if (code == FytRadio.Cb.FREQUENCY || code == FytRadio.Cb.BAND ||
             code == FytRadio.Cb.PS_NAME || code == FytRadio.Cb.RDS_TEXT) {
-            persistStation(updated)
+            persistStation(finalState)
         }
     }
 
@@ -194,18 +206,20 @@ class RadioController(private val context: Context) {
      */
     fun setKeepAlive(active: Boolean) {
         if (!isNativeRadio()) return
-        if (active) {
-            if (keepAliveBound) return
-            val intent = Intent(ACTION_RADIO_KEEP_ALIVE).setPackage(RADIO_PKG)
-            keepAliveBound = runCatching {
-                context.bindService(intent, keepAliveConnection, Context.BIND_AUTO_CREATE)
-            }.onFailure {
-                Log.w(TAG, "com.syu.radio keepAlive bind failed", it)
-            }.getOrDefault(false)
-        } else {
-            if (!keepAliveBound) return
-            runCatching { context.unbindService(keepAliveConnection) }
-            keepAliveBound = false
+        synchronized(keepAliveLock) {
+            if (active) {
+                if (keepAliveBound) return
+                val intent = Intent(ACTION_RADIO_KEEP_ALIVE).setPackage(RADIO_PKG)
+                keepAliveBound = runCatching {
+                    context.bindService(intent, keepAliveConnection, Context.BIND_AUTO_CREATE)
+                }.onFailure {
+                    Log.w(TAG, "com.syu.radio keepAlive bind failed", it)
+                }.getOrDefault(false)
+            } else {
+                if (!keepAliveBound) return
+                runCatching { context.unbindService(keepAliveConnection) }
+                keepAliveBound = false
+            }
         }
     }
 
@@ -231,41 +245,51 @@ class RadioController(private val context: Context) {
             else -> FytRadio.Power.OFF
         }
         client.command(FytRadio.Cmd.POWER_ON, intArrayOf(arg))
-        _state.value = _state.value.copy(powerOn = on)
+        _state.update { it.copy(powerOn = on) }
     }
 
     /** Локальная синхронизация состояния с MAIN APP_ID (обратного колбэка power нет). */
     fun markPower(on: Boolean) {
-        if (_state.value.powerOn != on) _state.value = _state.value.copy(powerOn = on)
+        _state.update { if (it.powerOn != on) it.copy(powerOn = on) else it }
     }
 
     fun togglePower() {
-        val next = !_state.value.powerOn
+        var nextState = false
+        _state.update { s ->
+            nextState = !s.powerOn
+            s.copy(powerOn = nextState)
+        }
         val arg = if (isToggleOnlyRadio()) FytRadio.Power.TOGGLE
-        else if (next) FytRadio.Power.ON else FytRadio.Power.OFF
+        else if (nextState) FytRadio.Power.ON else FytRadio.Power.OFF
         client.command(FytRadio.Cmd.POWER_ON, intArrayOf(arg))
-        _state.value = _state.value.copy(powerOn = next)
     }
 
     fun updateStationMeta(freq: Int?, resolvedPath: String?, catalogName: String?) {
-        val cur = _state.value
-        if (cur.frequency != freq) return
-        val nextPath = resolvedPath?.takeIf { it.isNotBlank() } ?: cur.logoPath
-        val nextName = catalogName?.trim()?.takeIf { it.isNotEmpty() } ?: cur.catalogName
-        if (nextPath == cur.logoPath && nextName == cur.catalogName) return
-        val updated = cur.copy(logoPath = nextPath, catalogName = nextName)
-        _state.value = updated
-        persistStation(updated)
+        var persisted: State? = null
+        _state.update { cur ->
+            if (cur.frequency != freq) {
+                persisted = null
+                return@update cur
+            }
+            val nextPath = resolvedPath?.takeIf { it.isNotBlank() } ?: cur.logoPath
+            val nextName = catalogName?.trim()?.takeIf { it.isNotEmpty() } ?: cur.catalogName
+            if (nextPath == cur.logoPath && nextName == cur.catalogName) {
+                persisted = null
+                cur
+            } else {
+                val updated = cur.copy(logoPath = nextPath, catalogName = nextName)
+                persisted = updated
+                updated
+            }
+        }
+        persisted?.let(::persistStation)
     }
 
     /** Native sqlfmserver (`radio_type=4`): питание FM управляется через MAIN `APP_ID`, а не `cmd 25`. */
-    fun isNativeRadio(): Boolean = SystemProps.get(FytRadio.PROP_RADIO_TYPE, "") == "4"
+    fun isNativeRadio(): Boolean = radioType == "4"
 
     /** На radio_type=3/4 C2606b/C2607c игнорируют 0/1 и требуют cmd 25 [2] (toggle). */
-    private fun isToggleOnlyRadio(): Boolean {
-        val type = SystemProps.get(FytRadio.PROP_RADIO_TYPE, "")
-        return type == "3" || type == "4"
-    }
+    private fun isToggleOnlyRadio(): Boolean = radioType == "3" || radioType == "4"
 
     fun setMute(muted: Boolean) = client.command(FytRadio.Cmd.SET_MUTE, intArrayOf(if (muted) 1 else 0))
 

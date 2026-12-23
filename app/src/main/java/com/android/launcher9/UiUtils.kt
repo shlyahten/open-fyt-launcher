@@ -1,7 +1,8 @@
 package com.android.launcher9
 
-import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
@@ -14,7 +15,9 @@ import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
@@ -25,23 +28,44 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import java.util.Locale
+import java.lang.ref.WeakReference
 
 /** Общие UI-хелперы для делегатов главного экрана. */
 object UiUtils {
 
+    private var hookHostRef: WeakReference<Activity>? = null
     private var pipHideHook: (() -> Unit)? = null
     private var pipRestoreHook: (() -> Unit)? = null
 
-    private data class AppChoice(val pkg: String, val label: String)
-
-    fun setPipModalHooks(onHide: () -> Unit, onRestore: () -> Unit) {
+    fun setPipModalHooks(host: Activity, onHide: () -> Unit, onRestore: () -> Unit) {
+        hookHostRef = WeakReference(host)
         pipHideHook = onHide
         pipRestoreHook = onRestore
     }
 
+    fun clearPipModalHooks(host: Activity) {
+        if (hookHostRef?.get() === host || hookHostRef?.get() == null) {
+            hookHostRef = null
+            pipHideHook = null
+            pipRestoreHook = null
+        }
+    }
+
+    private fun findActivity(context: Context): Activity? {
+        var cur: Context? = context
+        while (cur is ContextWrapper) {
+            if (cur is Activity) return cur
+            cur = cur.baseContext
+        }
+        return cur as? Activity
+    }
+
     fun showDialogSafely(dialog: AlertDialog, onDismiss: (() -> Unit)? = null): AlertDialog {
-        pipHideHook?.invoke()
+        val dialogHost = findActivity(dialog.context)
+        val usePipHooks = dialogHost != null && hookHostRef?.get() === dialogHost
+        if (usePipHooks) {
+            pipHideHook?.invoke()
+        }
         val palette = M3ThemeEngine.currentWallpaperPalette(dialog.context)
         dialog.setOnShowListener {
             dialog.window?.setBackgroundDrawable(
@@ -57,7 +81,9 @@ object UiUtils {
         }
         dialog.setOnDismissListener {
             onDismiss?.invoke()
-            pipRestoreHook?.invoke()
+            if (usePipHooks) {
+                pipRestoreHook?.invoke()
+            }
         }
         dialog.show()
         return dialog
@@ -67,22 +93,8 @@ object UiUtils {
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
-    /** Диалог выбора приложения с поиском и иконками через IconCache. */
+    /** Диалог выбора приложения с поиском, загрузкой каталога на `Dispatchers.IO` и `ListAdapter + DiffUtil`. */
     fun showAppPicker(context: Context, title: String, onPick: (String) -> Unit) {
-        val pm = context.packageManager
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val allEntries = pm.queryIntentActivities(intent, 0)
-            .filter { it.activityInfo.packageName != context.packageName }
-            .distinctBy { it.activityInfo.packageName }
-            .map {
-                AppChoice(
-                    pkg = it.activityInfo.packageName,
-                    label = it.loadLabel(pm).toString(),
-                )
-            }
-            .sortedBy { it.label.lowercase(Locale.getDefault()) }
-        if (allEntries.isEmpty()) return
-
         val palette = M3ThemeEngine.currentWallpaperPalette(context)
         val view = LayoutInflater.from(context).inflate(R.layout.dialog_app_picker, null)
         val tilSearch = view.findViewById<TextInputLayout>(R.id.tilAppPickerSearch)
@@ -96,26 +108,9 @@ object UiUtils {
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         var dialogRef: AlertDialog? = null
+        var allEntries: List<AppDrawerAdapter.AppEntry> = AppCatalogLoader.peekCached().orEmpty()
 
-        val adapter = object : RecyclerView.Adapter<PickerHolder>() {
-            private var items: List<AppChoice> = allEntries
-
-            @SuppressLint("NotifyDataSetChanged")
-            fun filter(query: String) {
-                val q = query.trim().lowercase(Locale.getDefault())
-                items = if (q.isEmpty()) {
-                    allEntries
-                } else {
-                    allEntries.filter {
-                        it.label.lowercase(Locale.getDefault()).contains(q) ||
-                            it.pkg.lowercase(Locale.getDefault()).contains(q)
-                    }
-                }
-                notifyDataSetChanged()
-            }
-
-            override fun getItemCount(): Int = items.size
-
+        val adapter = object : ListAdapter<AppDrawerAdapter.AppEntry, PickerHolder>(ENTRY_DIFF) {
             override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PickerHolder {
                 val row = LayoutInflater.from(parent.context)
                     .inflate(R.layout.item_app_picker, parent, false)
@@ -123,18 +118,24 @@ object UiUtils {
             }
 
             override fun onBindViewHolder(holder: PickerHolder, position: Int) {
-                val item = items[position]
+                val item = getItem(position)
                 holder.iconJob?.cancel()
+                holder.iconJob = null
                 holder.label.text = item.label
                 holder.label.setTextColor(palette.onSurface)
                 holder.pkg.text = item.pkg
                 holder.pkg.setTextColor(palette.onSurfaceVariant)
-                holder.icon.setImageDrawable(null)
                 holder.icon.tag = item.pkg
-                holder.iconJob = scope.launch {
-                    val bmp = ServiceLocator.icons.load(item.pkg, 64)
-                    if (holder.icon.tag == item.pkg && bmp != null) {
-                        holder.icon.setImageBitmap(bmp)
+                val cachedIcon = ServiceLocator.icons.peek(item.pkg, 64)
+                if (cachedIcon != null) {
+                    holder.icon.setImageBitmap(cachedIcon)
+                } else {
+                    holder.icon.setImageDrawable(null)
+                    holder.iconJob = scope.launch {
+                        val bmp = ServiceLocator.icons.load(item.pkg, 64)
+                        if (holder.icon.tag == item.pkg && bmp != null) {
+                            holder.icon.setImageBitmap(bmp)
+                        }
                     }
                 }
                 holder.itemView.setOnClickListener {
@@ -147,16 +148,21 @@ object UiUtils {
                 holder.iconJob?.cancel()
                 holder.iconJob = null
                 holder.icon.tag = null
+                holder.icon.setImageDrawable(null)
+                super.onViewRecycled(holder)
             }
         }
 
         rv.layoutManager = LinearLayoutManager(context)
         rv.adapter = adapter
+        if (allEntries.isNotEmpty()) {
+            adapter.submitList(allEntries)
+        }
         etSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
-                adapter.filter(s?.toString().orEmpty())
+                adapter.submitList(filterAppEntries(allEntries, s?.toString().orEmpty()))
             }
         })
 
@@ -167,6 +173,13 @@ object UiUtils {
             .create()
         dialogRef = dialog
         showDialogSafely(dialog, onDismiss = { scope.cancel() })
+
+        scope.launch {
+            val loaded = AppCatalogLoader.loadEntries(context)
+            allEntries = loaded
+            val filtered = filterAppEntries(loaded, etSearch.text?.toString().orEmpty())
+            adapter.submitList(filtered)
+        }
     }
 
     private class PickerHolder(view: View) : RecyclerView.ViewHolder(view) {
@@ -174,6 +187,18 @@ object UiUtils {
         val label: TextView = view.findViewById(R.id.tvAppPickerLabel)
         val pkg: TextView = view.findViewById(R.id.tvAppPickerPkg)
         var iconJob: Job? = null
+    }
+
+    private val ENTRY_DIFF = object : DiffUtil.ItemCallback<AppDrawerAdapter.AppEntry>() {
+        override fun areItemsTheSame(
+            oldItem: AppDrawerAdapter.AppEntry,
+            newItem: AppDrawerAdapter.AppEntry,
+        ): Boolean = oldItem.pkg == newItem.pkg
+
+        override fun areContentsTheSame(
+            oldItem: AppDrawerAdapter.AppEntry,
+            newItem: AppDrawerAdapter.AppEntry,
+        ): Boolean = oldItem == newItem
     }
 
     fun showAssignPipSlotDialog(context: Context, pkg: String) {

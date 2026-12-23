@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * Контроллер онлайн-радио (`com.syu.onlineradio`).
@@ -33,35 +34,55 @@ class OnlineRadioController(private val context: Context) {
     fun handleBroadcast(intent: Intent) {
         val action = intent.action ?: return
         val extras = intent.extras
-        if (extras != null) {
+        if (extras != null && Log.isLoggable(TAG, Log.DEBUG)) {
             Log.d(TAG, "$action extras=${extras.keySet().joinToString()}")
         }
-        val cur = _state.value
         when (action) {
             FytOnlineRadio.ACTION_DATA -> {
-                val title = firstString(extras, FytOnlineRadio.EXTRA_TITLE, "song", "station", "name")
-                    ?: cur.title
-                val author = firstString(extras, FytOnlineRadio.EXTRA_AUTHOR, "artist", "radio")
-                    ?: cur.author
-                val cover = firstString(extras, FytOnlineRadio.EXTRA_COVER, "logo", "pic", "img", "url")
-                    ?: cur.cover
-                val playing = extractPlaying(extras, cur.playing)
-                if (title != cur.title || cover != cur.cover) {
-                    Log.d(TAG, "data name=$title logo=$cover playing=$playing")
+                var prevTitle = ""
+                var prevCover: String? = null
+                var nextState: State? = null
+                _state.update { cur ->
+                    prevTitle = cur.title
+                    prevCover = cur.cover
+                    val title = firstString(extras, FytOnlineRadio.EXTRA_TITLE, "song", "station", "name")
+                        ?: cur.title
+                    val author = firstString(extras, FytOnlineRadio.EXTRA_AUTHOR, "artist", "radio")
+                        ?: cur.author
+                    val cover = firstString(extras, FytOnlineRadio.EXTRA_COVER, "logo", "pic", "img", "url")
+                        ?: cur.cover
+                    val playing = extractPlaying(extras, cur.playing)
+                    val updated = cur.copy(
+                        title = title,
+                        author = author,
+                        cover = cover,
+                        playing = playing,
+                    )
+                    if (updated == cur) {
+                        nextState = null
+                        cur
+                    } else {
+                        nextState = updated
+                        updated
+                    }
                 }
-                _state.value = cur.copy(
-                    title = title,
-                    author = author,
-                    cover = cover,
-                    playing = playing,
-                )
+                val changed = nextState
+                if (changed != null &&
+                    (changed.title != prevTitle || changed.cover != prevCover) &&
+                    Log.isLoggable(TAG, Log.DEBUG)
+                ) {
+                    Log.d(TAG, "data name=${changed.title} logo=${changed.cover} playing=${changed.playing}")
+                }
             }
             FytOnlineRadio.ACTION_MESSAGE -> {
                 val msg = firstString(extras, FytOnlineRadio.EXTRA_MESSAGE, "msg", "text").orEmpty()
-                _state.value = cur.copy(
-                    message = msg,
-                    playing = inferOnlineRadioPlaying(msg, cur.playing),
-                )
+                _state.update { cur ->
+                    val updated = cur.copy(
+                        message = msg,
+                        playing = inferOnlineRadioPlaying(msg, cur.playing),
+                    )
+                    if (updated == cur) cur else updated
+                }
             }
         }
     }

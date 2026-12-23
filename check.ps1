@@ -4,7 +4,7 @@
 #   .\check.ps1                          # полный прогон (clean + assemble + lintRelease + testDebugUnitTest)
 #
 # Замечания:
-#   * testDebugUnitTest пока без тестов даёт NO-SOURCE — это нормально;
+#   * testDebugUnitTest запускает JVM unit-тесты (LauncherPureLogicTest, LauncherRefactorTests);
 #   * lintRelease должен быть зелёным (0 errors); system-права осознанно в app/lint.xml.
 [CmdletBinding()]
 param()

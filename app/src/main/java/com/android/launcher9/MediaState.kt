@@ -2,6 +2,7 @@ package com.android.launcher9
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 
 /** Состояние медиа, приходящее из com.fyt.launcher.music (см. ANALYSIS.md §4.7.1). */
 object MediaState {
@@ -27,11 +28,15 @@ object MediaState {
     val info: StateFlow<Info> = _info
 
     fun update(value: Info) {
-        _info.value = value
+        _info.update { value }
+    }
+
+    fun update(transform: (Info) -> Info) {
+        _info.update(transform)
     }
 
     fun updateSourcePackage(pkg: String) {
-        _info.value = _info.value.copy(sourcePackage = pkg)
+        _info.update { it.copy(sourcePackage = pkg) }
     }
 }
 

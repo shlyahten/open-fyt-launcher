@@ -135,11 +135,13 @@ class LauncherNotificationListener : NotificationListenerService() {
                 playbackSpeed = speed,
             )
             val (reconciledPos, reconciledAt) = reconcilePlaybackPosition(cur, candidate, now)
-            MediaState.update(
-                candidate.copy(positionMs = reconciledPos, positionUpdatedElapsedMs = reconciledAt)
+            val updated = candidate.copy(
+                positionMs = reconciledPos,
+                positionUpdatedElapsedMs = reconciledAt,
             )
-            // Keep context referenced cleanly for potential future resource resolution.
-            context.applicationContext
+            if (updated != cur) {
+                MediaState.update(updated)
+            }
         }
 
         private fun pickBestMediaBitmap(metadata: MediaMetadata): Bitmap? {
@@ -180,9 +182,23 @@ class LauncherNotificationListener : NotificationListenerService() {
             if (candidateBitmap == null || candidateKey == null) {
                 return if (sameTrack) currentKey else null
             }
-            val existing = if (sameTrack) ArtworkLoader.peek(currentKey) else null
-            if (sameTrack && !ArtworkLoader.isBetterOrEqual(candidateBitmap, existing)) {
-                return currentKey
+            if (sameTrack) {
+                val existingCurrent = ArtworkLoader.peek(currentKey)
+                if (existingCurrent != null && !ArtworkLoader.isBetterOrEqual(candidateBitmap, existingCurrent)) {
+                    return currentKey
+                }
+                val candidateArea = candidateBitmap.width.toLong() * candidateBitmap.height
+                if (existingCurrent != null &&
+                    existingCurrent.width.toLong() * existingCurrent.height >= candidateArea
+                ) {
+                    return currentKey
+                }
+                val existingSameKey = if (candidateKey != currentKey) ArtworkLoader.peek(candidateKey) else null
+                if (existingSameKey != null &&
+                    existingSameKey.width.toLong() * existingSameKey.height >= candidateArea
+                ) {
+                    return candidateKey
+                }
             }
             ArtworkLoader.put(candidateKey, candidateBitmap)
             return candidateKey
@@ -198,7 +214,6 @@ class LauncherNotificationListener : NotificationListenerService() {
     private var sessionsListenerRegistered = false
 
     override fun onListenerConnected() {
-        System.err.println("L9 NLS listener connected")
         Log.i(TAG, "listener connected")
         val manager = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
         val component = ComponentName(this, LauncherNotificationListener::class.java)
@@ -261,10 +276,10 @@ class LauncherNotificationListener : NotificationListenerService() {
         // а нотификации плеер шлёт на каждый кадр прогресса.
         val controllers = activeControllers(this)
         syncSessionCallbacks(controllers)
-        if (controllers.none { it.packageName == sbn.packageName && it.playbackState != null }) {
-            return
-        }
-        pollMediaSessions(controllers)
+        val matchingController = controllers.firstOrNull {
+            it.packageName == sbn.packageName && it.playbackState != null
+        } ?: return
+
         // Если уже играет другой плеер или в MediaState зафиксирована живая сессия другого
         // плеера, фоновая нотификация паузного пакета не должна перетирать виджет.
         val anotherPlaying = controllers.any {
@@ -273,39 +288,66 @@ class LauncherNotificationListener : NotificationListenerService() {
                 isPlayingState(it.playbackState?.state)
         }
         if (anotherPlaying) return
-        val current = MediaState.info.value
+        val preCurrent = MediaState.info.value
         val sbnIsPlaying = controllers.any {
             it.packageName == sbn.packageName && isPlayingState(it.playbackState?.state)
         }
         if (!sbnIsPlaying &&
-            current.sourcePackage != null &&
-            current.sourcePackage != sbn.packageName &&
-            controllers.any { it.packageName == current.sourcePackage }
+            preCurrent.sourcePackage != null &&
+            preCurrent.sourcePackage != sbn.packageName &&
+            controllers.any { it.packageName == preCurrent.sourcePackage }
         ) {
             return
         }
+
         val extras = sbn.notification.extras
         val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
         val text = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()
             ?: extras?.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
-        val notifBitmap = extractNotificationBitmap(extras)
+
+        // На частых прогресс-нотификациях (~500мс) уже отслеживаемого плеера с метаданными
+        // и кэшированной обложкой не дёргаем повторно pollMediaSessions / Canvas-растеризацию.
+        val trackedWithMetadata = matchingController.metadata != null &&
+            matchingController.sessionToken in trackedCallbacks
+        val alreadyUpToDate = trackedWithMetadata &&
+            preCurrent.sourcePackage == sbn.packageName &&
+            !title.isNullOrBlank() &&
+            preCurrent.title == title &&
+            preCurrent.albumArtKey != null &&
+            ArtworkLoader.peek(preCurrent.albumArtKey) != null
+        if (alreadyUpToDate) return
+
+        pollMediaSessions(controllers)
         if (title.isNullOrBlank() && text.isNullOrBlank()) return
+
+        val current = MediaState.info.value
+        val nextTitle = title ?: current.title
+        val nextArtist = text ?: current.artist
         val sameTrack = current.sourcePackage == sbn.packageName && current.title == title.orEmpty()
+        val hasCachedArt = sameTrack &&
+            current.albumArtKey != null &&
+            ArtworkLoader.peek(current.albumArtKey) != null
+        if (hasCachedArt && nextTitle == current.title && nextArtist == current.artist) {
+            return
+        }
+
+        val notifBitmap = if (hasCachedArt) null else extractNotificationBitmap(extras)
         val bestKey = chooseBestArtKey(
             candidateKey = notifBitmap?.let { "nls:${sbn.packageName}:${title.orEmpty()}" },
             candidateBitmap = notifBitmap,
             sameTrack = sameTrack,
             currentKey = current.albumArtKey,
         )
-        MediaState.update(
-            current.copy(
-                title = title ?: current.title,
-                artist = text ?: current.artist,
-                albumArtKey = bestKey,
-                albumArtPath = if (sameTrack) current.albumArtPath else null,
-                sourcePackage = sbn.packageName
-            )
+        val updated = current.copy(
+            title = nextTitle,
+            artist = nextArtist,
+            albumArtKey = bestKey,
+            albumArtPath = if (sameTrack) current.albumArtPath else null,
+            sourcePackage = sbn.packageName,
         )
+        if (updated != current) {
+            MediaState.update(updated)
+        }
     }
 
     private fun extractNotificationBitmap(extras: Bundle?): Bitmap? {

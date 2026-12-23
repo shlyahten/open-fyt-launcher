@@ -9,32 +9,44 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.util.DisplayMetrics
 import android.util.LruCache
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Жёсткий кэш иконок приложений: LruCache до 8 МБ, битмапы даунскейлятся
  * под фактический размер View (см. PLAN.md шаг 4.4).
  *
- * Кэш читается/пишется параллельно (док + сетка App Drawer), поэтому все
- * обращения идут под [loadLock]: один и тот же пакет не декодируется дважды,
- * а промежуточный битмап освобождается сразу после даунскейла.
+ * Ключ кэша стандартизован как `$packageName@$sizePx#${if (stripBackdrop) "fg" else "full"}`,
+ * поэтому попадание в кэш выполняется за O(1) без IPC в PackageManager.
+ * Промахи кэша дедуплицируются по ключу через [inFlight] и декодируются в изолированном
+ * [decodeScope] ([Dispatchers.IO]), чтобы отмена одного вызывающего не срывала декодирование для других.
  */
 class IconCache(private val context: Context) {
 
     companion object {
         private const val MAX_BYTES = 8 * 1024 * 1024
         private const val DEFAULT_ICON_PX = 96
+
+        internal fun cacheKey(packageName: String, sizePx: Int, stripBackdrop: Boolean): String =
+            "$packageName@$sizePx#${if (stripBackdrop) "fg" else "full"}"
     }
 
     private val cache = object : LruCache<String, Bitmap>(MAX_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
 
-    /** Сериализует «проверил кэш → декодировал → положил», чтобы не дублировать работу. */
-    private val loadLock = Mutex()
+    private val decodeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val inFlightLock = Any()
+    private val inFlight = HashMap<String, CompletableDeferred<Bitmap?>>()
+    private val packageEpoch = HashMap<String, Long>()
+    private var globalEpoch = 0L
+
+    /** Синхронная проверка кэша (O(1), без Binder IPC и IO). */
+    fun peek(packageName: String, sizePx: Int, stripBackdrop: Boolean = false): Bitmap? =
+        cache.get(cacheKey(packageName, sizePx, stripBackdrop))?.takeIf { !it.isRecycled }
 
     /**
      * Загрузка иконки пакета.
@@ -43,26 +55,76 @@ class IconCache(private val context: Context) {
      * @return битмап из кэша или null, если пакет недоступен.
      */
     suspend fun load(packageName: String, sizePx: Int, stripBackdrop: Boolean = false): Bitmap? {
-        val (componentKey, iconRes) = resolveIconSpec(packageName)
-        val key = "$packageName@$sizePx#${if (stripBackdrop) "fg" else "full"}#$componentKey:$iconRes"
-        cache.get(key)?.let { return it }
-        // Фактическое декодирование — в IO; критическая секция максимально короткая.
-        val decoded = withContext(Dispatchers.IO) { decode(packageName, sizePx, stripBackdrop, iconRes) }
-            ?: return null
-        return loadLock.withLock {
-            // Пока декодировали, другая корутина могла уже положить эту иконку.
-            val existing = cache.get(key)
-            if (existing != null) {
-                if (existing !== decoded && !decoded.isRecycled) decoded.recycle()
-                existing
-            } else {
-                cache.put(key, decoded)
-                decoded
+        val key = cacheKey(packageName, sizePx, stripBackdrop)
+        cache.get(key)?.takeIf { !it.isRecycled }?.let { return it }
+
+        var isOwner = false
+        var startGlobalEpoch = 0L
+        var startPkgEpoch = 0L
+        val deferred = synchronized(inFlightLock) {
+            cache.get(key)?.takeIf { !it.isRecycled }?.let { return it }
+            inFlight[key] ?: CompletableDeferred<Bitmap?>().also { created ->
+                inFlight[key] = created
+                isOwner = true
+                startGlobalEpoch = globalEpoch
+                startPkgEpoch = packageEpoch[packageName] ?: 0L
+            }
+        }
+        if (isOwner) {
+            decodeScope.launch {
+                var result: Bitmap? = null
+                try {
+                    val (_, iconRes) = resolveIconSpec(packageName)
+                    val decoded = decode(packageName, sizePx, stripBackdrop, iconRes)
+                    if (decoded != null) {
+                        synchronized(inFlightLock) {
+                            val sameEpoch = globalEpoch == startGlobalEpoch &&
+                                (packageEpoch[packageName] ?: 0L) == startPkgEpoch
+                            if (sameEpoch) {
+                                cache.put(key, decoded)
+                                result = decoded
+                            } else {
+                                if (!decoded.isRecycled) decoded.recycle()
+                                result = cache.get(key)?.takeIf { !it.isRecycled }
+                            }
+                        }
+                    }
+                } finally {
+                    synchronized(inFlightLock) {
+                        if (inFlight[key] === deferred) {
+                            inFlight.remove(key)
+                        }
+                    }
+                    deferred.complete(result)
+                }
+            }
+        }
+        return deferred.await()
+    }
+
+    /** Удаляет все закэшированные размеры иконок пакета (вызывается при `PACKAGE_*`). */
+    fun evictPackage(packageName: String) {
+        if (packageName.isBlank()) return
+        val prefix = "$packageName@"
+        synchronized(inFlightLock) {
+            packageEpoch[packageName] = (packageEpoch[packageName] ?: 0L) + 1L
+            inFlight.keys.removeAll { it.startsWith(prefix) }
+            for (key in cache.snapshot().keys) {
+                if (key.startsWith(prefix)) {
+                    cache.remove(key)
+                }
             }
         }
     }
 
-    fun clear() = cache.evictAll()
+    fun clear() {
+        synchronized(inFlightLock) {
+            globalEpoch++
+            packageEpoch.clear()
+            inFlight.clear()
+            cache.evictAll()
+        }
+    }
 
     private fun resolveIconSpec(packageName: String): Pair<String, Int> {
         val pm = context.packageManager

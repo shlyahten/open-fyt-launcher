@@ -1,9 +1,12 @@
 package com.android.launcher9
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.location.GnssStatus
 import android.location.LocationManager
 import android.media.AudioManager
@@ -12,6 +15,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.telephony.PhoneStateListener
@@ -24,18 +28,25 @@ import androidx.core.view.isVisible
 import com.android.launcher9.databinding.ActivityLauncherBinding
 import com.android.launcher9.databinding.ActivityMainBinding
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 /**
  * Делегат топ-бара и системных индикаторов: часы/сеть слева (как в стоке),
  * статус-иконки (сеть, Wi-Fi, VPN, BT) + дата + пилюля громкости справа (1-в-1 со статус-баром ГУ).
  * Клик по пилюле — mute, по стрелке — штатный оверлей громкости SystemUI (`com.syu.showvoldialog`).
+ *
+ * Все наблюдатели (часы, GNSS, ConnectivityManager, PhoneStateListener, StateFlow-коллекторы)
+ * привязаны к `onStart()`/`onStop()`, а индикаторы сети дебаунсятся и опрашиваются на `Dispatchers.IO`.
  */
 class TopBarDelegate(
     private val context: Context,
@@ -46,6 +57,7 @@ class TopBarDelegate(
     companion object {
         private const val SYSTEMUI_PKG = "com.android.systemui"
         private const val ACTION_SHOW_VOL_DIALOG = "com.syu.showvoldialog"
+        private const val NETWORK_DEBOUNCE_MS = 50L
         private val SIGNAL_ICONS = intArrayOf(
             R.drawable.ic_signal_0,
             R.drawable.ic_signal_1,
@@ -55,15 +67,49 @@ class TopBarDelegate(
         )
     }
 
+    private data class NetworkSnapshot(
+        val wifiVisible: Boolean,
+        val wifiAlpha: Float,
+        val vpnVisible: Boolean,
+        val railLabel: String,
+        val railIconRes: Int,
+        val resolvedCellTypeLabel: String,
+    )
+
+    private var isStarted = false
     private var volumeRegistered = false
     private var wifiRegistered = false
+    private var timeReceiverRegistered = false
+    private var networkRegistered = false
+    private var vpnRegistered = false
     private var phoneListenerRegistered = false
     private var gnssRegistered = false
+
     private var cellLevel = -1
     private var cellInService = false
     private var cellTypeLabel = ""
     private var gpsUsed = -1
     private var gpsTotal = -1
+
+    private var collectorsJob: Job? = null
+    private var clockJob: Job? = null
+    private var networkDebounceJob: Job? = null
+
+    private val ruLocale = Locale.forLanguageTag("ru")
+    private var timeFormat = createTimeFormat()
+    private var dateFormat = createDateFormat()
+    private var lastClockText: String? = null
+    private var lastDateText: String? = null
+    private var lastVolumeIcon: Int = 0
+    private var lastVolumeText: String? = null
+    private var lastRailLabel: String? = null
+    private var lastRailIconRes: Int = 0
+    private var lastWifiVisible: Boolean? = null
+    private var lastWifiAlpha: Float = -1f
+    private var lastVpnVisible: Boolean? = null
+    private var lastBtConnected: Boolean? = null
+    private var lastBtBatteryText: String? = null
+
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private val gnssCallback = object : GnssStatus.Callback() {
@@ -89,27 +135,45 @@ class TopBarDelegate(
         }
     }
 
-    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) = refreshNetwork()
-        override fun onLost(network: Network) = refreshNetwork()
-        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = refreshNetwork()
-        private fun refreshNetwork() {
-            scope.launch { updateNetworkIndicators() }
+    private val networkRefreshRunnable = Runnable {
+        if (isStarted) scheduleNetworkIndicatorsUpdate()
+    }
+
+    private fun dispatchNetworkRefreshOnMain() {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            if (isStarted) scheduleNetworkIndicatorsUpdate()
+        } else {
+            mainHandler.post(networkRefreshRunnable)
         }
     }
 
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = dispatchNetworkRefreshOnMain()
+        override fun onLost(network: Network) = dispatchNetworkRefreshOnMain()
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) =
+            dispatchNetworkRefreshOnMain()
+    }
+
     private val vpnCallback = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) = refreshVpn()
-        override fun onLost(network: Network) = refreshVpn()
-        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = refreshVpn()
-        private fun refreshVpn() {
-            scope.launch { updateNetworkIndicators() }
-        }
+        override fun onAvailable(network: Network) = dispatchNetworkRefreshOnMain()
+        override fun onLost(network: Network) = dispatchNetworkRefreshOnMain()
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) =
+            dispatchNetworkRefreshOnMain()
     }
 
     private val wifiReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            updateNetworkIndicators()
+            scheduleNetworkIndicatorsUpdate()
+        }
+    }
+
+    private val timeChangeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_TIMEZONE_CHANGED) {
+                rebuildDateFormats()
+            }
+            refreshClockNow()
+            restartClockLoop()
         }
     }
 
@@ -117,17 +181,17 @@ class TopBarDelegate(
     private val phoneStateListener = object : PhoneStateListener() {
         override fun onSignalStrengthsChanged(signalStrength: SignalStrength?) {
             cellLevel = signalStrength?.level?.coerceIn(0, 4) ?: -1
-            scope.launch { updateNetworkIndicators() }
+            scheduleNetworkIndicatorsUpdate()
         }
 
         override fun onServiceStateChanged(serviceState: ServiceState?) {
             cellInService = serviceState?.state == ServiceState.STATE_IN_SERVICE
-            scope.launch { updateNetworkIndicators() }
+            scheduleNetworkIndicatorsUpdate()
         }
 
         override fun onDataConnectionStateChanged(state: Int, networkType: Int) {
             cellTypeLabel = mapNetworkType(networkType)
-            scope.launch { updateNetworkIndicators() }
+            scheduleNetworkIndicatorsUpdate()
         }
     }
 
@@ -147,16 +211,45 @@ class TopBarDelegate(
             true
         }
         binding.tvVolumeArrow.setOnClickListener { openSystemVolumeOverlay() }
+        updateVolumeText()
+        updateGpsIndicator()
+    }
 
-        startClock()
+    fun onStart() {
+        isStarted = true
+        registerTimeReceiver()
+        restartClockLoop()
         startNetworkWatch()
         startGpsWatch()
-        updateNetworkIndicators()
+        startFlowObservers()
         updateGpsIndicator()
-        observeSound()
-        observeSystemUi()
-        observeBt()
+        refreshBtIndicators()
         updateVolumeText()
+        scheduleNetworkIndicatorsUpdate(immediate = true)
+    }
+
+    fun onResume() {
+        registerVolumeReceiver()
+        refreshClockNow()
+        updateVolumeText()
+        scheduleNetworkIndicatorsUpdate(immediate = true)
+    }
+
+    fun onPause() {
+        unregisterVolumeReceiver()
+    }
+
+    fun onStop() {
+        isStarted = false
+        mainHandler.removeCallbacks(networkRefreshRunnable)
+        collectorsJob?.cancel()
+        collectorsJob = null
+        clockJob?.cancel()
+        clockJob = null
+        networkDebounceJob?.cancel()
+        networkDebounceJob = null
+        unregisterTimeReceiver()
+        stopPlatformWatches()
     }
 
     fun registerVolumeReceiver() {
@@ -184,21 +277,32 @@ class TopBarDelegate(
 
     fun unregisterVolumeReceiver() {
         if (volumeRegistered) {
-            context.unregisterReceiver(volumeReceiver)
+            runCatching { context.unregisterReceiver(volumeReceiver) }
             volumeRegistered = false
         }
         if (wifiRegistered) {
-            context.unregisterReceiver(wifiReceiver)
+            runCatching { context.unregisterReceiver(wifiReceiver) }
             wifiRegistered = false
         }
     }
 
-    @Suppress("DEPRECATION")
     fun stop() {
+        onStop()
+        unregisterVolumeReceiver()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun stopPlatformWatches() {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         if (cm != null) {
-            runCatching { cm.unregisterNetworkCallback(networkCallback) }
-            runCatching { cm.unregisterNetworkCallback(vpnCallback) }
+            if (networkRegistered) {
+                runCatching { cm.unregisterNetworkCallback(networkCallback) }
+                networkRegistered = false
+            }
+            if (vpnRegistered) {
+                runCatching { cm.unregisterNetworkCallback(vpnCallback) }
+                vpnRegistered = false
+            }
         }
         if (phoneListenerRegistered) {
             val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
@@ -215,10 +319,17 @@ class TopBarDelegate(
     fun updateVolumeText() {
         val st = ServiceLocator.sound.state.value
         val icon = if (st.muted) R.drawable.ic_volume_off else R.drawable.ic_volume
-        binding.ivVolumeIcon.setImageResource(icon)
-        val label = (if (st.volume >= 0) st.volume else currentVolume())
+        if (lastVolumeIcon != icon) {
+            lastVolumeIcon = icon
+            binding.ivVolumeIcon.setImageResource(icon)
+        }
+        val labelValue = (if (st.volume >= 0) st.volume else currentVolume())
             .coerceIn(0, FytSound.MAX_VOLUME)
-        binding.tvVolume.text = String.format(Locale.US, "%d", label)
+        val label = String.format(Locale.US, "%d", labelValue)
+        if (lastVolumeText != label) {
+            lastVolumeText = label
+            binding.tvVolume.text = label
+        }
     }
 
     private fun openSystemVolumeOverlay() {
@@ -229,38 +340,121 @@ class TopBarDelegate(
             .onFailure { Log.w("Launcher9", "showvoldialog failed", it) }
     }
 
-    private fun startClock() {
-        scope.launch {
-            val ru = Locale.forLanguageTag("ru")
-            val time = SimpleDateFormat("HH:mm", Locale.getDefault())
-            val date = SimpleDateFormat("EEE dd.MM", ru)
+    private fun createTimeFormat(): SimpleDateFormat =
+        SimpleDateFormat("HH:mm", Locale.getDefault()).apply {
+            timeZone = TimeZone.getDefault()
+        }
+
+    private fun createDateFormat(): SimpleDateFormat =
+        SimpleDateFormat("EEE dd.MM", ruLocale).apply {
+            timeZone = TimeZone.getDefault()
+        }
+
+    private fun rebuildDateFormats() {
+        timeFormat = createTimeFormat()
+        dateFormat = createDateFormat()
+        lastClockText = null
+        lastDateText = null
+    }
+
+    private fun refreshClockNow() {
+        val now = Date()
+        val timeText = timeFormat.format(now)
+        if (lastClockText != timeText) {
+            lastClockText = timeText
+            mainBinding.tvClock.text = timeText
+        }
+        val dateText = dateFormat.format(now).uppercase(ruLocale)
+        if (lastDateText != dateText) {
+            lastDateText = dateText
+            binding.tvDate.text = dateText
+        }
+    }
+
+    private fun restartClockLoop() {
+        clockJob?.cancel()
+        clockJob = scope.launch {
             while (isActive) {
-                val now = Date()
-                mainBinding.tvClock.text = time.format(now)
-                binding.tvDate.text = date.format(now).uppercase(ru)
-                delay(1000L - (System.currentTimeMillis() % 1000L))
+                refreshClockNow()
+                delay(computeNextMinuteDelayMs(System.currentTimeMillis()))
             }
         }
     }
+
+    private fun registerTimeReceiver() {
+        if (timeReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(Intent.ACTION_DATE_CHANGED)
+        }
+        ContextCompat.registerReceiver(
+            context, timeChangeReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        timeReceiverRegistered = true
+    }
+
+    private fun unregisterTimeReceiver() {
+        if (!timeReceiverRegistered) return
+        runCatching { context.unregisterReceiver(timeChangeReceiver) }
+        timeReceiverRegistered = false
+    }
+
+    private fun hasLocationPermission(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private fun hasFineLocationPermission(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private fun hasPhoneStatePermission(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) ==
+            PackageManager.PERMISSION_GRANTED
 
     @Suppress("DEPRECATION")
     private fun startNetworkWatch() {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         if (cm != null) {
-            runCatching { cm.registerDefaultNetworkCallback(networkCallback) }
-                .onFailure { Log.w("Launcher9", "network callback failed", it) }
-            val vpnRequest = NetworkRequest.Builder()
-                .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
-                .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-                .build()
-            runCatching { cm.registerNetworkCallback(vpnRequest, vpnCallback) }
-                .onFailure { Log.w("Launcher9", "vpn callback failed", it) }
+            if (!networkRegistered) {
+                runCatching {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        cm.registerDefaultNetworkCallback(networkCallback, mainHandler)
+                    } else {
+                        cm.registerDefaultNetworkCallback(networkCallback)
+                    }
+                    networkRegistered = true
+                }.onFailure { Log.w("Launcher9", "network callback failed", it) }
+            }
+            if (!vpnRegistered) {
+                val vpnRequest = NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
+                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                    .build()
+                runCatching {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        cm.registerNetworkCallback(vpnRequest, vpnCallback, mainHandler)
+                    } else {
+                        cm.registerNetworkCallback(vpnRequest, vpnCallback)
+                    }
+                    vpnRegistered = true
+                }.onFailure { Log.w("Launcher9", "vpn callback failed", it) }
+            }
         }
         val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
         if (tm != null && !phoneListenerRegistered) {
             runCatching {
-                cellLevel = tm.signalStrength?.level?.coerceIn(0, 4) ?: -1
-                cellInService = tm.serviceState?.state == ServiceState.STATE_IN_SERVICE
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    cellLevel = tm.signalStrength?.level?.coerceIn(0, 4) ?: -1
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                    hasLocationPermission() &&
+                    hasPhoneStatePermission()
+                ) {
+                    cellInService = readServiceState(tm)?.state == ServiceState.STATE_IN_SERVICE
+                }
                 cellTypeLabel = mapNetworkType(readDataNetworkType(tm))
                 tm.listen(
                     phoneStateListener,
@@ -273,9 +467,14 @@ class TopBarDelegate(
         }
     }
 
+    @SuppressLint("MissingPermission")
+    private fun readServiceState(tm: TelephonyManager): ServiceState? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) tm.serviceState else null
+
+    @SuppressLint("MissingPermission")
     private fun startGpsWatch() {
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
-        if (gnssRegistered) return
+        if (gnssRegistered || !hasFineLocationPermission()) return
         runCatching {
             gnssRegistered = lm.registerGnssStatusCallback(gnssCallback, mainHandler)
         }.onFailure { Log.w("Launcher9", "gnss callback failed", it) }
@@ -294,77 +493,126 @@ class TopBarDelegate(
         binding.gpsCluster.alpha = if (used > 0) 1.0f else 0.45f
     }
 
+    private fun scheduleNetworkIndicatorsUpdate(immediate: Boolean = false) {
+        if (!isStarted) return
+        networkDebounceJob?.cancel()
+        networkDebounceJob = scope.launch {
+            if (!immediate) delay(NETWORK_DEBOUNCE_MS)
+            if (!isStarted) return@launch
+            // Снимок изменяемых полей телефонии на Main перед уходом на Dispatchers.IO.
+            val snapCellLevel = cellLevel
+            val snapCellInService = cellInService
+            val snapCellTypeLabel = cellTypeLabel
+            val sysUi = SystemUiState.info.value
+
+            val snapshot = withContext(Dispatchers.IO) {
+                queryNetworkSnapshot(snapCellLevel, snapCellInService, snapCellTypeLabel, sysUi)
+            }
+            if (!isStarted) return@launch
+            if (cellTypeLabel.isEmpty() && snapshot.resolvedCellTypeLabel.isNotEmpty()) {
+                cellTypeLabel = snapshot.resolvedCellTypeLabel
+            }
+            applyNetworkSnapshot(snapshot)
+        }
+    }
+
     @Suppress("DEPRECATION")
-    private fun updateNetworkIndicators() {
+    private fun queryNetworkSnapshot(
+        snapCellLevel: Int,
+        snapCellInService: Boolean,
+        snapCellTypeLabel: String,
+        sysUi: SystemUiState.Info,
+    ): NetworkSnapshot {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
         val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
 
-        val allCaps = cm?.allNetworks.orEmpty().mapNotNull { runCatching { cm?.getNetworkCapabilities(it) }.getOrNull() }
-        val activeCaps = cm?.activeNetwork?.let { runCatching { cm.getNetworkCapabilities(it) }.getOrNull() }
+        val allCaps = cm?.allNetworks.orEmpty().mapNotNull {
+            runCatching { cm?.getNetworkCapabilities(it) }.getOrNull()
+        }
+        val activeCaps = cm?.activeNetwork?.let {
+            runCatching { cm.getNetworkCapabilities(it) }.getOrNull()
+        }
 
-        // Wi-Fi: яркая при подключении, приглушённая когда просто включён, скрыта когда выключен.
         val wifiEnabled = runCatching { wm?.isWifiEnabled == true }.getOrDefault(false)
         val wifiConnected = activeCaps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true ||
             allCaps.any { it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) } ||
-            !SystemUiState.info.value.wifi.isNullOrBlank()
-        when {
-            wifiConnected -> {
-                binding.ivWifi.isVisible = true
-                binding.ivWifi.alpha = 1.0f
-            }
-            wifiEnabled -> {
-                binding.ivWifi.isVisible = true
-                binding.ivWifi.alpha = 0.42f
-            }
-            else -> {
-                binding.ivWifi.isVisible = false
-            }
-        }
+            !sysUi.wifi.isNullOrBlank()
+        val wifiVisible = wifiConnected || wifiEnabled
+        val wifiAlpha = if (wifiConnected) 1.0f else 0.42f
 
-        // VPN: показываем иконку щита, если активна любая сеть с TRANSPORT_VPN.
-        val vpnActive = activeCaps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true ||
+        val vpnVisible = activeCaps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true ||
             allCaps.any { it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) }
-        binding.ivVpn.isVisible = vpnActive
 
-        // Мобильная сеть: уровень сигнала (0..4) + тип (5G / 4G / H+ / H / 3G / E / 2G).
         val simPresent = runCatching {
             val s = tm?.simState ?: TelephonyManager.SIM_STATE_UNKNOWN
             s != TelephonyManager.SIM_STATE_ABSENT && s != TelephonyManager.SIM_STATE_UNKNOWN
         }.getOrDefault(false)
         val cellActive = activeCaps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true ||
             allCaps.any { it.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) }
-        val showCell = simPresent || cellInService || cellActive || !SystemUiState.info.value.signal.isNullOrBlank()
-        if (tm != null && cellTypeLabel.isEmpty()) {
-            cellTypeLabel = mapNetworkType(readDataNetworkType(tm))
-        }
-        val level = cellLevel.coerceIn(0, 4)
-        val signalIcon = SIGNAL_ICONS[level]
-        val typeText = cellTypeLabel.ifBlank {
-            if (cellActive) "4G" else ""
-        }
+        val showCell = simPresent || snapCellInService || cellActive || !sysUi.signal.isNullOrBlank()
 
-        // Левый rail (tvSignal): синхронизируем иконку уровня и подпись активной сети.
-        val sysSignal = SystemUiState.info.value.signal?.takeIf { it.isNotBlank() }
+        val resolvedType = if (tm != null && snapCellTypeLabel.isEmpty()) {
+            mapNetworkType(readDataNetworkType(tm))
+        } else {
+            snapCellTypeLabel
+        }
+        val level = snapCellLevel.coerceIn(0, 4)
+        val signalIcon = SIGNAL_ICONS[level]
+        val typeText = resolvedType.ifBlank { if (cellActive) "4G" else "" }
+
+        val sysSignal = sysUi.signal?.takeIf { it.isNotBlank() }
         val railLabel = sysSignal ?: when {
             wifiConnected -> "WiFi"
             cellActive && typeText.isNotEmpty() -> typeText
             activeCaps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true -> "LAN"
-            cellInService && typeText.isNotEmpty() -> typeText
+            snapCellInService && typeText.isNotEmpty() -> typeText
             else -> context.getString(R.string.dash_placeholder)
         }
-        mainBinding.tvSignal.text = railLabel
-        val railIcon = if (showCell) signalIcon else R.drawable.ic_signal_0
-        val railDrawable = ContextCompat.getDrawable(context, railIcon)?.mutate()
-        if (railDrawable != null) {
-            val sizePx = 40
-            railDrawable.setBounds(0, 0, sizePx, sizePx)
-            mainBinding.tvSignal.setCompoundDrawablesRelative(railDrawable, null, null, null)
+        val railIconRes = if (showCell) signalIcon else R.drawable.ic_signal_0
+
+        return NetworkSnapshot(
+            wifiVisible = wifiVisible,
+            wifiAlpha = wifiAlpha,
+            vpnVisible = vpnVisible,
+            railLabel = railLabel,
+            railIconRes = railIconRes,
+            resolvedCellTypeLabel = resolvedType,
+        )
+    }
+
+    private fun applyNetworkSnapshot(snapshot: NetworkSnapshot) {
+        if (lastWifiVisible != snapshot.wifiVisible) {
+            lastWifiVisible = snapshot.wifiVisible
+            binding.ivWifi.isVisible = snapshot.wifiVisible
+        }
+        if (snapshot.wifiVisible && lastWifiAlpha != snapshot.wifiAlpha) {
+            lastWifiAlpha = snapshot.wifiAlpha
+            binding.ivWifi.alpha = snapshot.wifiAlpha
+        }
+        if (lastVpnVisible != snapshot.vpnVisible) {
+            lastVpnVisible = snapshot.vpnVisible
+            binding.ivVpn.isVisible = snapshot.vpnVisible
+        }
+        if (lastRailLabel != snapshot.railLabel) {
+            lastRailLabel = snapshot.railLabel
+            mainBinding.tvSignal.text = snapshot.railLabel
+        }
+        if (lastRailIconRes != snapshot.railIconRes) {
+            lastRailIconRes = snapshot.railIconRes
+            val railDrawable = ContextCompat.getDrawable(context, snapshot.railIconRes)?.mutate()
+            if (railDrawable != null) {
+                val sizePx = 40
+                railDrawable.setBounds(0, 0, sizePx, sizePx)
+                mainBinding.tvSignal.setCompoundDrawablesRelative(railDrawable, null, null, null)
+            }
         }
     }
 
     @Suppress("DEPRECATION")
+    @SuppressLint("MissingPermission")
     private fun readDataNetworkType(tm: TelephonyManager): Int {
+        if (!hasPhoneStatePermission()) return TelephonyManager.NETWORK_TYPE_UNKNOWN
         return runCatching {
             tm.dataNetworkType.takeIf { it != TelephonyManager.NETWORK_TYPE_UNKNOWN }
                 ?: tm.networkType
@@ -393,24 +641,21 @@ class TopBarDelegate(
         else -> ""
     }
 
-    private fun observeSound() {
-        scope.launch {
-            ServiceLocator.sound.state.collectLatest { updateVolumeText() }
-        }
-    }
-
-    private fun observeSystemUi() {
-        scope.launch {
-            SystemUiState.info.collectLatest {
-                updateNetworkIndicators()
-                refreshBtIndicators()
+    private fun startFlowObservers() {
+        if (collectorsJob?.isActive == true) return
+        collectorsJob = scope.launch {
+            launch {
+                ServiceLocator.sound.state.collectLatest { updateVolumeText() }
             }
-        }
-    }
-
-    private fun observeBt() {
-        scope.launch {
-            ServiceLocator.bt.state.collectLatest { refreshBtIndicators() }
+            launch {
+                SystemUiState.info.collectLatest {
+                    scheduleNetworkIndicatorsUpdate()
+                    refreshBtIndicators()
+                }
+            }
+            launch {
+                ServiceLocator.bt.state.collectLatest { refreshBtIndicators() }
+            }
         }
     }
 
@@ -418,12 +663,23 @@ class TopBarDelegate(
         val info = SystemUiState.info.value
         val bt = ServiceLocator.bt.state.value
         val btConnected = !info.bt.isNullOrBlank() || bt.deviceName.isNotBlank() || bt.a2dpState > 0
-        binding.ivBt.isVisible = btConnected
-        if (info.btBattery >= 0) {
-            binding.tvBtBattery.isVisible = true
-            binding.tvBtBattery.text = String.format(Locale.US, "%d%%", info.btBattery)
+        if (lastBtConnected != btConnected) {
+            lastBtConnected = btConnected
+            binding.ivBt.isVisible = btConnected
+        }
+        val batteryText = if (info.btBattery >= 0) {
+            String.format(Locale.US, "%d%%", info.btBattery)
         } else {
-            binding.tvBtBattery.isVisible = false
+            null
+        }
+        if (lastBtBatteryText != batteryText) {
+            lastBtBatteryText = batteryText
+            if (batteryText != null) {
+                binding.tvBtBattery.isVisible = true
+                binding.tvBtBattery.text = batteryText
+            } else {
+                binding.tvBtBattery.isVisible = false
+            }
         }
     }
 
@@ -434,4 +690,11 @@ class TopBarDelegate(
         val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         return (am.getStreamVolume(AudioManager.STREAM_MUSIC) * FytSound.MAX_VOLUME + max / 2) / max
     }
+}
+
+/** Вычисляет задержку до следующей минутной границы `[1 .. 60_000]` мс (JVM-тестируема). */
+internal fun computeNextMinuteDelayMs(nowMs: Long): Long {
+    val rem = nowMs % 60_000L
+    val normalized = if (rem < 0L) rem + 60_000L else rem
+    return 60_000L - normalized
 }

@@ -49,7 +49,7 @@ class MusicReceiverService : Service() {
         // Whitelist: чужой action не должен ни менять состояние, ни уходить дальше
         // в SystemUI через relayToSystemUi().
         if (intent.action !in ALLOWED_ACTIONS) {
-            Log.d(TAG, "ignored action ${intent.action}")
+            if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "ignored action ${intent.action}")
             return
         }
         when (intent.action) {
@@ -81,35 +81,46 @@ class MusicReceiverService : Service() {
                     SystemUiState.update { it.copy(btBattery = level.coerceIn(0, 100)) }
                 }
             }
-            else -> Log.d(TAG, "ignored action ${intent.action}")
+            else -> if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "ignored action ${intent.action}")
         }
         relayToSystemUi(intent)
     }
 
     private fun handleMusic(intent: Intent) {
-        val cur = MediaState.info.value
         val nextTitle = intent.getStringExtra("title").clean()
-        val sameTrack = nextTitle == cur.title
+        val nextArtist = intent.getStringExtra("play_artist").clean()
+        val nextPlaying = intent.getBooleanExtra("play_state", false)
+        val nextPositionMs = intent.getLongExtra("play_cur", 0L)
+        val nextDurationMs = intent.getLongExtra("play_total", 0L)
         val path = intent.getStringExtra("play_path")
             ?.takeIf { it.isNotBlank() && it != "/$PLACEHOLDER" }
-        // Шина шлёт апдейты каждые ~500 мс: сохраняем кэш NLS-обложки как fallback,
-        // если play_path ещё не обновился или записан в ID3-контейнере.
         val now = android.os.SystemClock.elapsedRealtime()
-        val candidate = cur.copy(
-            title = nextTitle,
-            artist = intent.getStringExtra("play_artist").clean(),
-            playing = intent.getBooleanExtra("play_state", false),
-            positionMs = intent.getLongExtra("play_cur", 0L),
-            durationMs = intent.getLongExtra("play_total", 0L),
-            albumArtPath = path ?: if (sameTrack) cur.albumArtPath else null,
-            albumArtKey = if (sameTrack) cur.albumArtKey else null,
-            positionUpdatedElapsedMs = now,
-            playbackSpeed = 1f,
-        )
-        val (reconciledPos, reconciledAt) = reconcilePlaybackPosition(cur, candidate, now)
-        MediaState.update(
-            candidate.copy(positionMs = reconciledPos, positionUpdatedElapsedMs = reconciledAt)
-        )
+        MediaState.update { cur ->
+            val sameTrack = nextTitle == cur.title
+            // Шина шлёт апдейты каждые ~500 мс: сохраняем кэш NLS-обложки как fallback,
+            // если play_path ещё не обновился или записан в ID3-контейнере.
+            val candidate = cur.copy(
+                title = nextTitle,
+                artist = nextArtist,
+                playing = nextPlaying,
+                positionMs = nextPositionMs,
+                durationMs = nextDurationMs,
+                albumArtPath = path ?: if (sameTrack) cur.albumArtPath else null,
+                albumArtKey = if (sameTrack) cur.albumArtKey else null,
+                positionUpdatedElapsedMs = now,
+                playbackSpeed = 1f,
+            )
+            val (reconciledPos, reconciledAt) = reconcilePlaybackPosition(cur, candidate, now)
+            val keptCur = sameTrack &&
+                reconciledPos == cur.positionMs &&
+                reconciledAt == cur.positionUpdatedElapsedMs
+            val updated = candidate.copy(
+                positionMs = reconciledPos,
+                positionUpdatedElapsedMs = reconciledAt,
+                playbackSpeed = if (keptCur) cur.playbackSpeed else candidate.playbackSpeed,
+            )
+            if (updated == cur) cur else updated
+        }
     }
 
     private fun updateFrom(intent: Intent, vararg keys: String, apply: (String) -> Unit) {
@@ -126,10 +137,10 @@ class MusicReceiverService : Service() {
         }
         try {
             sendBroadcast(relay)
-            Log.d(TAG, "relay -> $SYSTEMUI_PKG ${intent.action}")
+            if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "relay -> $SYSTEMUI_PKG ${intent.action}")
         } catch (e: SecurityException) {
             // SystemUI-ресивер неэкспортирован или недоступен — не спамим logcat со stack trace.
-            Log.d(TAG, "relay blocked: ${intent.action}")
+            if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "relay blocked: ${intent.action}")
         } catch (t: Throwable) {
             Log.w(TAG, "relay failed", t)
         }

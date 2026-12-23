@@ -6,8 +6,16 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 class App : Application() {
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     /**
      * PiP-команды прошивки должны приниматься ровно один раз на процесс:
@@ -33,6 +41,29 @@ class App : Application() {
         NlsActivator.ensure(this)
         registerPipCommands()
         registerOnlineRadio()
+        observeRadioKeepAlive()
+    }
+
+    /**
+     * Процессный коллектор активного источника (`appId`): удерживает `sqlfmserver`
+     * (`radio_type=4`, `com.syu.radio.keepAlive`) даже когда `LauncherActivity` в фоне
+     * (например, при полноэкранном навигаторе) и её UI-коллекторы остановлены.
+     */
+    private fun observeRadioKeepAlive() {
+        appScope.launch {
+            ServiceLocator.source.state
+                .map { it.appId }
+                .distinctUntilChanged()
+                .collect { appId ->
+                    if (appId == FytMain.AppId.RADIO) {
+                        ServiceLocator.radio.setKeepAlive(true)
+                        ServiceLocator.radio.markPower(true)
+                    } else if (appId >= 0) {
+                        ServiceLocator.radio.setKeepAlive(false)
+                        ServiceLocator.radio.markPower(false)
+                    }
+                }
+        }
     }
 
     private fun registerPipCommands() {

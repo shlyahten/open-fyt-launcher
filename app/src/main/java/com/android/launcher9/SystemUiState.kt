@@ -2,6 +2,7 @@ package com.android.launcher9
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * Состояние для топ-бара (ll_top_menu): шина SystemUI + локальные источники —
@@ -22,6 +23,6 @@ object SystemUiState {
     val info: StateFlow<Info> = _info
 
     fun update(transform: (Info) -> Info) {
-        _info.value = transform(_info.value)
+        _info.update(transform)
     }
 }

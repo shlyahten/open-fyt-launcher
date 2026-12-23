@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import android.view.View
+import java.lang.reflect.Method
 
 /**
  * Контроллер MPIP-стека FYT/LSEC (WINDOWING_MODE_MPIP = 6).
@@ -153,13 +154,70 @@ class MpipController(private val context: Context) {
         setCameraPipVisible(false)
     }
 
+    private class StackMethod(
+        val method: Method,
+        val onBinder: Boolean,
+        val label: String,
+    )
+
+    private val forceStopMethod: Method? by lazy {
+        runCatching { ActivityManager::class.java.getMethod("forceStopPackage", String::class.java) }
+            .getOrNull()
+    }
+
+    private val activityManagerService: Any? by lazy {
+        runCatching { ActivityManager::class.java.getMethod("getService").invoke(null) }.getOrNull()
+    }
+
+    private val iActivityManagerClass: Class<*>? by lazy {
+        runCatching { Class.forName("android.app.IActivityManager") }.getOrNull()
+    }
+
+    private val stackVisibilitySetter: StackMethod? by lazy {
+        for (name in listOf("setPinnedStackVisible", "setMpipVisible")) {
+            val m = runCatching {
+                ActivityManager::class.java.getMethod(name, Boolean::class.javaPrimitiveType)
+            }.getOrNull()
+            if (m != null) return@lazy StackMethod(m, onBinder = false, label = name)
+        }
+        val iface = iActivityManagerClass
+        if (iface != null && activityManagerService != null) {
+            for (name in listOf("setPinnedStackVisible", "setMpipVisible", "setPipVisibility")) {
+                val m = runCatching {
+                    iface.getMethod(name, Boolean::class.javaPrimitiveType)
+                }.getOrNull()
+                if (m != null) return@lazy StackMethod(m, onBinder = true, label = "binder $name")
+            }
+        }
+        Log.w(TAG, "setStackVisible: no supported method")
+        null
+    }
+
+    private val stackVisibilityGetter: StackMethod? by lazy {
+        for (name in listOf("getPinnedStackVisible", "getMpipVisible")) {
+            val m = runCatching {
+                ActivityManager::class.java.getMethod(name)
+            }.getOrNull()
+            if (m != null) return@lazy StackMethod(m, onBinder = false, label = name)
+        }
+        val iface = iActivityManagerClass
+        if (iface != null && activityManagerService != null) {
+            for (name in listOf("getMpipVisible", "getPinnedStackVisible")) {
+                val m = runCatching {
+                    iface.getMethod(name)
+                }.getOrNull()
+                if (m != null) return@lazy StackMethod(m, onBinder = true, label = "binder $name")
+            }
+        }
+        null
+    }
+
     private fun forceStopPackage(pkg: String) {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
+        val method = forceStopMethod ?: return
         runCatching {
-            ActivityManager::class.java
-                .getMethod("forceStopPackage", String::class.java)
-                .invoke(am, pkg)
-            Log.d(TAG, "forceStopPackage($pkg) ok")
+            method.invoke(am, pkg)
+            if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "forceStopPackage($pkg) ok")
         }.onFailure {
             Log.w(TAG, "forceStopPackage($pkg) failed", it)
         }
@@ -205,72 +263,34 @@ class MpipController(private val context: Context) {
     /**
      * Скрыть/показать MPIP-стек. В services.jar ГУ есть `setPinnedStackVisible`
      * и FYT-методы `setMpipVisible`/`getMpipVisible`; какой из них доступен из
-     * ActivityManager на этой прошивке — проверяем по очереди.
+     * ActivityManager на этой прошивке — проверяем один раз через lazy-кэш.
      */
     fun setStackVisible(visible: Boolean): Boolean {
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-        if (am != null) {
-            for (name in listOf("setPinnedStackVisible", "setMpipVisible")) {
-                val ok = runCatching {
-                    ActivityManager::class.java
-                        .getMethod(name, Boolean::class.javaPrimitiveType)
-                        .invoke(am, visible)
-                    true
-                }.getOrDefault(false)
-                if (ok) {
-                    Log.d(TAG, "$name($visible) ok")
-                    return true
-                }
-            }
+        val resolved = stackVisibilitySetter ?: return false
+        val target = if (resolved.onBinder) {
+            activityManagerService ?: return false
+        } else {
+            context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
         }
-        val service = runCatching {
-            ActivityManager::class.java.getMethod("getService").invoke(null)
-        }.getOrNull()
-        val iface = runCatching { Class.forName("android.app.IActivityManager") }.getOrNull()
-        if (service != null && iface != null) {
-            for (name in listOf("setPinnedStackVisible", "setMpipVisible", "setPipVisibility")) {
-                val ok = runCatching {
-                    iface.getMethod(name, Boolean::class.javaPrimitiveType)
-                        .invoke(service, visible)
-                    true
-                }.getOrDefault(false)
-                if (ok) {
-                    Log.d(TAG, "binder $name($visible) ok")
-                    return true
-                }
-            }
-        }
-        Log.w(TAG, "setStackVisible($visible): no supported method")
-        return false
+        return runCatching {
+            resolved.method.invoke(target, visible)
+            if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "${resolved.label}($visible) ok")
+            true
+        }.getOrDefault(false)
     }
 
     fun isStackVisible(): Boolean {
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-        if (am != null) {
-            for (name in listOf("getPinnedStackVisible", "getMpipVisible")) {
-                val value = runCatching {
-                    ActivityManager::class.java.getMethod(name).invoke(am) as? Boolean
-                }.getOrNull()
-                if (value != null) return value
-            }
+        val resolved = stackVisibilityGetter ?: return false
+        val target = if (resolved.onBinder) {
+            activityManagerService ?: return false
+        } else {
+            context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
         }
-        // Binder fallback: FYT patch объявляет getMpipVisible в IActivityManager.
-        val service = runCatching {
-            ActivityManager::class.java.getMethod("getService").invoke(null)
-        }.getOrNull()
-        val iface = runCatching { Class.forName("android.app.IActivityManager") }.getOrNull()
-        if (service != null && iface != null) {
-            for (name in listOf("getMpipVisible", "getPinnedStackVisible")) {
-                val value = runCatching {
-                    iface.getMethod(name).invoke(service) as? Boolean
-                }.getOrNull()
-                if (value != null) {
-                    Log.d(TAG, "binder $name() = $value")
-                    return value
-                }
-            }
+        val value = runCatching { resolved.method.invoke(target) as? Boolean }.getOrNull() ?: return false
+        if (resolved.onBinder && Log.isLoggable(TAG, Log.DEBUG)) {
+            Log.d(TAG, "${resolved.label}() = $value")
         }
-        return false
+        return value
     }
 
     /** Показать стек, если он был скрыт (слот PIP / возврат на HOME). */

@@ -186,42 +186,180 @@ internal fun generateDarkM3Palette(seedRgb: Int, surfaceAlpha: Int = 0xE6): M3Co
     )
 }
 
-/**
- * Выбирает наиболее выразительный seed-цвет из массива ARGB пикселей (усреднение
- * квантованного гистограммного бина с приоритетом насыщенных, но не пересвеченных цветов).
- */
-internal fun extractDominantSeedFromPixels(pixels: IntArray): Int {
-    if (pixels.isEmpty()) return 0xFF1A73E8.toInt()
-    val weights = HashMap<Int, Float>()
-    val rSum = HashMap<Int, Long>()
-    val gSum = HashMap<Int, Long>()
-    val bSum = HashMap<Int, Long>()
-    val counts = HashMap<Int, Int>()
+private const val DEFAULT_SEED_RGB = 0xFF1A73E8.toInt()
+private const val HISTOGRAM_BUCKETS = 4096
 
-    for (px in pixels) {
+private class SeedHistogramScratch {
+    val weights = FloatArray(HISTOGRAM_BUCKETS)
+    val rSum = LongArray(HISTOGRAM_BUCKETS)
+    val gSum = LongArray(HISTOGRAM_BUCKETS)
+    val bSum = LongArray(HISTOGRAM_BUCKETS)
+    val counts = IntArray(HISTOGRAM_BUCKETS)
+    val touched = IntArray(HISTOGRAM_BUCKETS)
+    var touchedCount = 0
+
+    fun resetTouched() {
+        for (i in 0 until touchedCount) {
+            val b = touched[i]
+            weights[b] = 0f
+            rSum[b] = 0L
+            gSum[b] = 0L
+            bSum[b] = 0L
+            counts[b] = 0
+        }
+        touchedCount = 0
+    }
+}
+
+private val seedHistogramScratch = ThreadLocal<SeedHistogramScratch>()
+
+private fun extractDominantSeedSmall(pixels: IntArray): Int {
+    var bestWeight = Float.NEGATIVE_INFINITY
+    var bestR = 0L
+    var bestG = 0L
+    var bestB = 0L
+    var bestCount = 0
+
+    for (i in pixels.indices) {
+        val px = pixels[i]
         val alpha = (px ushr 24) and 0xFF
         if (alpha < 0x80) continue
         val r = (px ushr 16) and 0xFF
         val g = (px ushr 8) and 0xFF
         val b = px and 0xFF
-        val (_, sat, valB) = rgbIntToHsv(px)
-        // Игнорируем совсем тёмный фон и выбеленные блики, если есть цветные пиксели.
+        val rf = r / 255f
+        val gf = g / 255f
+        val bf = b / 255f
+        val valB = max(rf, max(gf, bf))
+        val minC = min(rf, min(gf, bf))
+        val sat = if (valB < 1e-4f) 0f else (valB - minC) / valB
         if (valB < 0.14f || (valB > 0.96f && sat < 0.12f)) continue
         val bucket = ((r ushr 4) shl 8) or ((g ushr 4) shl 4) or (b ushr 4)
-        val w = 0.2f + (sat * sat * 3.0f) + if (valB in 0.25f..0.85f) 0.5f else 0f
-        weights[bucket] = (weights[bucket] ?: 0f) + w
-        rSum[bucket] = (rSum[bucket] ?: 0L) + r
-        gSum[bucket] = (gSum[bucket] ?: 0L) + g
-        bSum[bucket] = (bSum[bucket] ?: 0L) + b
-        counts[bucket] = (counts[bucket] ?: 0) + 1
+
+        var seenEarlier = false
+        for (k in 0 until i) {
+            val prev = pixels[k]
+            if (((prev ushr 24) and 0xFF) < 0x80) continue
+            val pr = (prev ushr 16) and 0xFF
+            val pg = (prev ushr 8) and 0xFF
+            val pb = prev and 0xFF
+            val prf = pr / 255f
+            val pgf = pg / 255f
+            val pbf = pb / 255f
+            val pVal = max(prf, max(pgf, pbf))
+            val pMin = min(prf, min(pgf, pbf))
+            val pSat = if (pVal < 1e-4f) 0f else (pVal - pMin) / pVal
+            if (pVal < 0.14f || (pVal > 0.96f && pSat < 0.12f)) continue
+            val prevBucket = ((pr ushr 4) shl 8) or ((pg ushr 4) shl 4) or (pb ushr 4)
+            if (prevBucket == bucket) {
+                seenEarlier = true
+                break
+            }
+        }
+        if (seenEarlier) continue
+
+        var sumW = 0.2f + (sat * sat * 3.0f) + if (valB in 0.25f..0.85f) 0.5f else 0f
+        var sumR = r.toLong()
+        var sumG = g.toLong()
+        var sumB = b.toLong()
+        var cnt = 1
+
+        for (j in (i + 1) until pixels.size) {
+            val qx = pixels[j]
+            if (((qx ushr 24) and 0xFF) < 0x80) continue
+            val qr = (qx ushr 16) and 0xFF
+            val qg = (qx ushr 8) and 0xFF
+            val qb = qx and 0xFF
+            val qrf = qr / 255f
+            val qgf = qg / 255f
+            val qbf = qb / 255f
+            val qVal = max(qrf, max(qgf, qbf))
+            val qMin = min(qrf, min(qgf, qbf))
+            val qSat = if (qVal < 1e-4f) 0f else (qVal - qMin) / qVal
+            if (qVal < 0.14f || (qVal > 0.96f && qSat < 0.12f)) continue
+            val qBucket = ((qr ushr 4) shl 8) or ((qg ushr 4) shl 4) or (qb ushr 4)
+            if (qBucket == bucket) {
+                sumW += 0.2f + (qSat * qSat * 3.0f) + if (qVal in 0.25f..0.85f) 0.5f else 0f
+                sumR += qr
+                sumG += qg
+                sumB += qb
+                cnt++
+            }
+        }
+
+        if (sumW > bestWeight) {
+            bestWeight = sumW
+            bestR = sumR
+            bestG = sumG
+            bestB = sumB
+            bestCount = cnt
+        }
     }
 
-    val bestBucket = weights.maxByOrNull { it.value }?.key ?: return 0xFF1A73E8.toInt()
-    val count = counts[bestBucket] ?: 1
-    val avgR = ((rSum[bestBucket] ?: 0L) / count).toInt().coerceIn(0, 255)
-    val avgG = ((gSum[bestBucket] ?: 0L) / count).toInt().coerceIn(0, 255)
-    val avgB = ((bSum[bestBucket] ?: 0L) / count).toInt().coerceIn(0, 255)
+    if (bestCount == 0) return DEFAULT_SEED_RGB
+    val avgR = (bestR / bestCount).toInt().coerceIn(0, 255)
+    val avgG = (bestG / bestCount).toInt().coerceIn(0, 255)
+    val avgB = (bestB / bestCount).toInt().coerceIn(0, 255)
     return (0xFF shl 24) or (avgR shl 16) or (avgG shl 8) or avgB
+}
+
+/**
+ * Выбирает наиболее выразительный seed-цвет из массива ARGB пикселей (усреднение
+ * квантованного гистограммного бина с приоритетом насыщенных, но не пересвеченных цветов).
+ */
+internal fun extractDominantSeedFromPixels(pixels: IntArray): Int {
+    if (pixels.isEmpty()) return DEFAULT_SEED_RGB
+    if (pixels.size <= 16) return extractDominantSeedSmall(pixels)
+
+    val scratch = seedHistogramScratch.get() ?: SeedHistogramScratch().also {
+        seedHistogramScratch.set(it)
+    }
+    try {
+        for (px in pixels) {
+            val alpha = (px ushr 24) and 0xFF
+            if (alpha < 0x80) continue
+            val r = (px ushr 16) and 0xFF
+            val g = (px ushr 8) and 0xFF
+            val b = px and 0xFF
+            val rf = r / 255f
+            val gf = g / 255f
+            val bf = b / 255f
+            val valB = max(rf, max(gf, bf))
+            val minC = min(rf, min(gf, bf))
+            val sat = if (valB < 1e-4f) 0f else (valB - minC) / valB
+            // Игнорируем совсем тёмный фон и выбеленные блики, если есть цветные пиксели.
+            if (valB < 0.14f || (valB > 0.96f && sat < 0.12f)) continue
+            val bucket = ((r ushr 4) shl 8) or ((g ushr 4) shl 4) or (b ushr 4)
+            val w = 0.2f + (sat * sat * 3.0f) + if (valB in 0.25f..0.85f) 0.5f else 0f
+            if (scratch.counts[bucket] == 0) {
+                scratch.touched[scratch.touchedCount++] = bucket
+            }
+            scratch.weights[bucket] += w
+            scratch.rSum[bucket] += r.toLong()
+            scratch.gSum[bucket] += g.toLong()
+            scratch.bSum[bucket] += b.toLong()
+            scratch.counts[bucket] += 1
+        }
+
+        if (scratch.touchedCount == 0) return DEFAULT_SEED_RGB
+        var bestBucket = scratch.touched[0]
+        var bestWeight = scratch.weights[bestBucket]
+        for (i in 1 until scratch.touchedCount) {
+            val bucket = scratch.touched[i]
+            val w = scratch.weights[bucket]
+            if (w > bestWeight) {
+                bestWeight = w
+                bestBucket = bucket
+            }
+        }
+        val count = scratch.counts[bestBucket].coerceAtLeast(1)
+        val avgR = (scratch.rSum[bestBucket] / count).toInt().coerceIn(0, 255)
+        val avgG = (scratch.gSum[bestBucket] / count).toInt().coerceIn(0, 255)
+        val avgB = (scratch.bSum[bestBucket] / count).toInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (avgR shl 16) or (avgG shl 8) or avgB
+    } finally {
+        scratch.resetTouched()
+    }
 }
 
 object M3ThemeEngine {
@@ -301,8 +439,17 @@ object M3ThemeEngine {
         paletteCache.get(cacheKey)?.let { return it }
 
         val seed = if (selection == WallpaperStore.MODE_CUSTOM) {
-            val bmp = WallpaperStore.peekOrLoadSeedBitmap(context)
-            if (bmp != null) extractSeedFromBitmap(bmp) else 0xFF1A73E8.toInt()
+            val persisted = WallpaperStore.readCustomSeedRgb(context)
+            if (persisted != null) {
+                persisted
+            } else {
+                val bmp = WallpaperStore.peekOrLoadSeedBitmap(context)
+                if (bmp != null) {
+                    extractSeedFromBitmap(bmp).also { WallpaperStore.writeCustomSeedRgb(context, it) }
+                } else {
+                    DEFAULT_SEED_RGB
+                }
+            }
         } else {
             val preset = WallpaperStore.findPreset(selection)
             // Берём самый яркий/насыщенный из 3 цветов градиента пресета как seed.
@@ -537,6 +684,16 @@ object M3ThemeEngine {
             start()
         }
         button.setTag(R.id.tag_morph_animator, anim)
+    }
+
+    /** Отменяет активные аниматоры морфинга кнопок (например, в `onPause()`). */
+    fun cancelMorphAnimators(vararg buttons: MaterialButton) {
+        for (button in buttons) {
+            (button.getTag(R.id.tag_morph_animator) as? android.animation.ValueAnimator)?.let { anim ->
+                anim.cancel()
+                button.setTag(R.id.tag_morph_animator, null)
+            }
+        }
     }
 
     /**

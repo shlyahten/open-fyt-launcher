@@ -25,6 +25,7 @@ object RadioLogoRepository {
 
     @Volatile
     private var fmbdIndex: Map<Int, FmbdEntry>? = null
+    private val fmbdLock = Any()
 
     @Suppress("DEPRECATION")
     private fun fmbdDirs(): List<File> {
@@ -62,7 +63,9 @@ object RadioLogoRepository {
 
     fun clear() {
         cache.evictAll()
-        fmbdIndex = null
+        synchronized(fmbdLock) {
+            fmbdIndex = null
+        }
     }
 
     suspend fun loadForStation(
@@ -99,9 +102,10 @@ object RadioLogoRepository {
     private fun findFmbdEntry(rawFreq: Int): FmbdEntry? {
         val existing = fmbdIndex
         if (existing != null) return existing[rawFreq]
-        val loaded = loadFmbdIndex()
-        fmbdIndex = loaded
-        return loaded[rawFreq]
+        val resolved = synchronized(fmbdLock) {
+            fmbdIndex ?: loadFmbdIndex().also { fmbdIndex = it }
+        }
+        return resolved[rawFreq]
     }
 
     private fun loadFmbdIndex(): Map<Int, FmbdEntry> {

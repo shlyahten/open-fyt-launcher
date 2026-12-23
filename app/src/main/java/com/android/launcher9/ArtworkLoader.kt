@@ -71,15 +71,29 @@ object ArtworkLoader {
         return bitmap
     }
 
+    private sealed interface LookupOutcome {
+        data class Found(val url: String) : LookupOutcome
+        data object EmptyVerified : LookupOutcome
+        data object TransientFailure : LookupOutcome
+    }
+
     suspend fun lookupHighResUrl(artist: String, title: String): String? {
         val cleanArtist = artist.trim()
         val cleanTitle = title.trim()
         if (cleanArtist.isEmpty() || cleanTitle.isEmpty()) return null
         val cacheKey = "${cleanArtist.lowercase()}|${cleanTitle.lowercase()}"
         lookupUrlCache.get(cacheKey)?.let { return it.ifEmpty { null } }
-        val url = withContext(Dispatchers.IO) { fetchItunesArtworkUrl(cleanArtist, cleanTitle) }
-        lookupUrlCache.put(cacheKey, url.orEmpty())
-        return url
+        return when (val outcome = withContext(Dispatchers.IO) { fetchItunesArtworkUrl(cleanArtist, cleanTitle) }) {
+            is LookupOutcome.Found -> {
+                lookupUrlCache.put(cacheKey, outcome.url)
+                outcome.url
+            }
+            LookupOutcome.EmptyVerified -> {
+                lookupUrlCache.put(cacheKey, "")
+                null
+            }
+            LookupOutcome.TransientFailure -> null
+        }
     }
 
     suspend fun loadUri(context: Context, uri: Uri?): Bitmap? {
@@ -111,7 +125,7 @@ object ArtworkLoader {
         return fitted
     }
 
-    /** Даунскейл под 504×632 (вписывание, без обрезки) в ARGB_8888. */
+    /** Даунскейл под 504×688 (вписывание, без обрезки) в ARGB_8888. */
     fun downscale(source: Bitmap): Bitmap {
         val scale = minOf(
             TARGET_W.toFloat() / source.width.coerceAtLeast(1),
@@ -160,7 +174,7 @@ object ArtworkLoader {
 
     /** Чтение ответа с жёстким лимитом (защита от OOM на большом/чужом URL). */
     private fun readBounded(input: java.io.InputStream): ByteArray? {
-        val out = java.io.ByteArrayOutputStream()
+        val out = java.io.ByteArrayOutputStream(32 * 1024)
         val buffer = ByteArray(16 * 1024)
         var total = 0
         while (true) {
@@ -173,31 +187,36 @@ object ArtworkLoader {
         return out.toByteArray()
     }
 
-    private fun fetchItunesArtworkUrl(artist: String, title: String): String? {
+    private fun fetchItunesArtworkUrl(artist: String, title: String): LookupOutcome {
         var connection: HttpURLConnection? = null
-        return runCatching {
+        return try {
             val term = URLEncoder.encode("$artist $title", "UTF-8")
             val req = "https://itunes.apple.com/search?term=$term&entity=song&limit=3"
             connection = (URL(req).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 4000
                 readTimeout = 4000
             }
-            val code = connection?.responseCode ?: return@runCatching null
-            if (code !in 200..299) return@runCatching null
-            val bytes = connection?.inputStream?.use { readBounded(it) } ?: return@runCatching null
+            val code = connection.responseCode
+            if (code != HttpURLConnection.HTTP_OK) return LookupOutcome.TransientFailure
+            val bytes = connection.inputStream?.use { readBounded(it) }
+                ?: return LookupOutcome.TransientFailure
             val results = JSONObject(String(bytes, Charsets.UTF_8)).optJSONArray("results")
-                ?: return@runCatching null
+                ?: return LookupOutcome.TransientFailure
             for (i in 0 until results.length()) {
                 val item = results.optJSONObject(i) ?: continue
                 val resArtist = item.optString("artistName")
                 val rawUrl = item.optString("artworkUrl100")
                 if (rawUrl.isBlank()) continue
                 if (matchesArtistForArt(artist, resArtist)) {
-                    return@runCatching rawUrl.replace("100x100bb", "600x600bb")
+                    return LookupOutcome.Found(rawUrl.replace("100x100bb", "600x600bb"))
                 }
             }
-            null
-        }.getOrNull().also { connection?.disconnect() }
+            LookupOutcome.EmptyVerified
+        } catch (_: Throwable) {
+            LookupOutcome.TransientFailure
+        } finally {
+            connection?.disconnect()
+        }
     }
 
     private fun decodeUrl(url: String): Bitmap? {
