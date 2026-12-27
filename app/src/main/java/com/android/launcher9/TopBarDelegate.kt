@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -58,6 +59,10 @@ class TopBarDelegate(
         private const val SYSTEMUI_PKG = "com.android.systemui"
         private const val ACTION_SHOW_VOL_DIALOG = "com.syu.showvoldialog"
         private const val NETWORK_DEBOUNCE_MS = 50L
+        private const val CPU_TEMP_INTERVAL_MS = 3_000L
+        private const val CPU_TEMP_WARN_C = 75
+        private const val CPU_TEMP_CRIT_C = 85
+        private val PREFERRED_THERMAL_TYPES = listOf("cputop-thmzone", "soc-thmzone", "cluster0-thmzone")
         private val SIGNAL_ICONS = intArrayOf(
             R.drawable.ic_signal_0,
             R.drawable.ic_signal_1,
@@ -94,6 +99,24 @@ class TopBarDelegate(
     private var collectorsJob: Job? = null
     private var clockJob: Job? = null
     private var networkDebounceJob: Job? = null
+    private var cpuTempJob: Job? = null
+    private var thermalFile: File? = null
+    private var thermalSearched = false
+    private var showCpuTemp = true
+    private var showRamSwap = true
+    private var showVoltage = true
+    private var voltageOffsetTenths = SettingsActivity.DEFAULT_VOLTAGE_OFFSET_TENTHS
+    private var showGps = true
+    private var showWifi = true
+    private var showVpn = true
+    private var showBt = true
+    private var showBtBattery = true
+    private var lastCpuTempText: String? = null
+    private var lastCpuTempColor: Int = 0
+    private var lastRamSwapText: String? = null
+    private var lastRamSwapColor: Int = 0
+    private var lastVoltageText: String? = null
+    private var lastVoltageColor: Int = 0
 
     private val ruLocale = Locale.forLanguageTag("ru")
     private var timeFormat = createTimeFormat()
@@ -217,19 +240,28 @@ class TopBarDelegate(
 
     fun onStart() {
         isStarted = true
+        reloadTopBarPrefs()
         registerTimeReceiver()
         restartClockLoop()
         startNetworkWatch()
-        startGpsWatch()
+        if (showGps) startGpsWatch() else stopGpsWatch()
+        restartCpuTempLoop()
         startFlowObservers()
         updateGpsIndicator()
+        refreshVoltageIndicator()
         refreshBtIndicators()
         updateVolumeText()
         scheduleNetworkIndicatorsUpdate(immediate = true)
     }
 
     fun onResume() {
+        reloadTopBarPrefs()
         registerVolumeReceiver()
+        if (showGps) startGpsWatch() else stopGpsWatch()
+        restartCpuTempLoop()
+        updateGpsIndicator()
+        refreshVoltageIndicator()
+        refreshBtIndicators()
         refreshClockNow()
         updateVolumeText()
         scheduleNetworkIndicatorsUpdate(immediate = true)
@@ -248,8 +280,22 @@ class TopBarDelegate(
         clockJob = null
         networkDebounceJob?.cancel()
         networkDebounceJob = null
+        cpuTempJob?.cancel()
+        cpuTempJob = null
         unregisterTimeReceiver()
         stopPlatformWatches()
+    }
+
+    private fun reloadTopBarPrefs() {
+        showCpuTemp = SettingsActivity.isTopBarItemEnabled(context, SettingsActivity.KEY_TOPBAR_CPU_TEMP)
+        showRamSwap = SettingsActivity.isTopBarItemEnabled(context, SettingsActivity.KEY_TOPBAR_RAM_SWAP)
+        showVoltage = SettingsActivity.isTopBarItemEnabled(context, SettingsActivity.KEY_TOPBAR_VOLTAGE)
+        voltageOffsetTenths = SettingsActivity.voltageOffsetTenths(context)
+        showGps = SettingsActivity.isTopBarItemEnabled(context, SettingsActivity.KEY_TOPBAR_GPS)
+        showWifi = SettingsActivity.isTopBarItemEnabled(context, SettingsActivity.KEY_TOPBAR_WIFI)
+        showVpn = SettingsActivity.isTopBarItemEnabled(context, SettingsActivity.KEY_TOPBAR_VPN)
+        showBt = SettingsActivity.isTopBarItemEnabled(context, SettingsActivity.KEY_TOPBAR_BT)
+        showBtBattery = SettingsActivity.isTopBarItemEnabled(context, SettingsActivity.KEY_TOPBAR_BT_BATTERY)
     }
 
     fun registerVolumeReceiver() {
@@ -309,6 +355,10 @@ class TopBarDelegate(
             runCatching { tm?.listen(phoneStateListener, PhoneStateListener.LISTEN_NONE) }
             phoneListenerRegistered = false
         }
+        stopGpsWatch()
+    }
+
+    private fun stopGpsWatch() {
         if (gnssRegistered) {
             val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
             runCatching { lm?.unregisterGnssStatusCallback(gnssCallback) }
@@ -481,7 +531,7 @@ class TopBarDelegate(
     }
 
     private fun updateGpsIndicator() {
-        val visible = gpsTotal >= 0 || gnssRegistered
+        val visible = showGps && (gpsTotal >= 0 || gnssRegistered)
         binding.gpsCluster.isVisible = visible
         if (!visible) return
         val used = gpsUsed.coerceAtLeast(0)
@@ -491,6 +541,143 @@ class TopBarDelegate(
             binding.tvGps.text = text
         }
         binding.gpsCluster.alpha = if (used > 0) 1.0f else 0.45f
+    }
+
+    private fun restartCpuTempLoop() {
+        cpuTempJob?.cancel()
+        cpuTempJob = null
+        if (!showCpuTemp) {
+            binding.cpuTempCluster.isVisible = false
+            lastCpuTempText = null
+        }
+        if (!showRamSwap) {
+            binding.ramSwapCluster.isVisible = false
+            lastRamSwapText = null
+        }
+        if (!showCpuTemp && !showRamSwap) return
+        val wantCpu = showCpuTemp
+        val wantMem = showRamSwap
+        cpuTempJob = scope.launch {
+            while (isActive) {
+                val (tempC, memInfo) = withContext(Dispatchers.IO) {
+                    val t = if (wantCpu) readCpuTempCelsius() else null
+                    val m = if (wantMem) readMemSwapGb() else null
+                    t to m
+                }
+                if (!isActive) return@launch
+                if (wantCpu) {
+                    if (tempC != null) {
+                        val text = String.format(Locale.US, "%d°C", tempC)
+                        val color = when {
+                            tempC >= CPU_TEMP_CRIT_C -> 0xFFFF6B6B.toInt()
+                            tempC >= CPU_TEMP_WARN_C -> 0xFFFFB74D.toInt()
+                            else -> 0xFFFFFFFF.toInt()
+                        }
+                        binding.cpuTempCluster.isVisible = true
+                        if (lastCpuTempText != text) {
+                            lastCpuTempText = text
+                            binding.tvCpuTemp.text = text
+                        }
+                        if (lastCpuTempColor != color) {
+                            lastCpuTempColor = color
+                            binding.tvCpuTemp.setTextColor(color)
+                            binding.ivCpuTemp.setColorFilter(color)
+                        }
+                    } else {
+                        binding.cpuTempCluster.isVisible = false
+                        lastCpuTempText = null
+                    }
+                }
+                if (wantMem) {
+                    if (memInfo != null) {
+                        val (_, _, ramRatio) = memInfo
+                        val ramPercent = (ramRatio * 100f).toInt().coerceIn(0, 100)
+                        val text = String.format(Locale.US, "%d%%", ramPercent)
+                        val color = when {
+                            ramRatio >= 0.92f -> 0xFFFF6B6B.toInt()
+                            ramRatio >= 0.85f -> 0xFFFFB74D.toInt()
+                            else -> 0xFFFFFFFF.toInt()
+                        }
+                        binding.ramSwapCluster.isVisible = true
+                        if (lastRamSwapText != text) {
+                            lastRamSwapText = text
+                            binding.tvRamSwap.text = text
+                        }
+                        if (lastRamSwapColor != color) {
+                            lastRamSwapColor = color
+                            binding.tvRamSwap.setTextColor(color)
+                            binding.ivRamSwap.setColorFilter(color)
+                        }
+                    } else {
+                        binding.ramSwapCluster.isVisible = false
+                        lastRamSwapText = null
+                    }
+                }
+                delay(CPU_TEMP_INTERVAL_MS)
+            }
+        }
+    }
+
+    private fun readMemSwapGb(): Triple<Float, Float, Float>? = runCatching {
+        var memTotal = -1L
+        var memAvail = -1L
+        var memFree = 0L
+        var buffers = 0L
+        var cached = 0L
+        var swapTotal = 0L
+        var swapFree = 0L
+        File("/proc/meminfo").forEachLine { line ->
+            val parts = line.split(' ', '\t').filter { it.isNotEmpty() }
+            if (parts.size < 2) return@forEachLine
+            val valueKb = parts[1].toLongOrNull() ?: return@forEachLine
+            when (parts[0]) {
+                "MemTotal:" -> memTotal = valueKb
+                "MemAvailable:" -> memAvail = valueKb
+                "MemFree:" -> memFree = valueKb
+                "Buffers:" -> buffers = valueKb
+                "Cached:" -> cached = valueKb
+                "SwapTotal:" -> swapTotal = valueKb
+                "SwapFree:" -> swapFree = valueKb
+            }
+        }
+        if (memTotal <= 0L) return@runCatching null
+        val avail = if (memAvail >= 0L) memAvail else (memFree + buffers + cached)
+        val ramUsedKb = (memTotal - avail).coerceAtLeast(0L)
+        val swapUsedKb = (swapTotal - swapFree).coerceAtLeast(0L)
+        val kbPerGb = 1024f * 1024f
+        Triple(ramUsedKb / kbPerGb, swapUsedKb / kbPerGb, ramUsedKb.toFloat() / memTotal)
+    }.getOrNull()
+
+    private fun readCpuTempCelsius(): Int? {
+        if (!thermalSearched) {
+            thermalSearched = true
+            thermalFile = findCpuThermalFile()
+        }
+        val file = thermalFile ?: return null
+        return runCatching {
+            val raw = file.readText().trim().toIntOrNull() ?: return@runCatching null
+            val c = if (raw > 200) raw / 1000 else raw
+            c.takeIf { it in 5..130 }
+        }.getOrNull()
+    }
+
+    private fun findCpuThermalFile(): File? {
+        val dir = File("/sys/class/thermal")
+        val zones = dir.listFiles { f -> f.name.startsWith("thermal_zone") } ?: return null
+        val typed = zones.mapNotNull { zone ->
+            val type = runCatching { File(zone, "type").readText().trim().lowercase(Locale.US) }
+                .getOrNull() ?: return@mapNotNull null
+            val temp = File(zone, "temp")
+            if (!temp.canRead()) return@mapNotNull null
+            type to temp
+        }
+        for (preferred in PREFERRED_THERMAL_TYPES) {
+            typed.firstOrNull { it.first == preferred }?.let { return it.second }
+        }
+        return typed.firstOrNull { (type, _) ->
+            (type.contains("cpu") || type.contains("soc") || type.contains("cluster")) &&
+                !type.contains("fgu") && !type.contains("bat")
+        }?.second
     }
 
     private fun scheduleNetworkIndicatorsUpdate(immediate: Boolean = false) {
@@ -582,17 +769,19 @@ class TopBarDelegate(
     }
 
     private fun applyNetworkSnapshot(snapshot: NetworkSnapshot) {
-        if (lastWifiVisible != snapshot.wifiVisible) {
-            lastWifiVisible = snapshot.wifiVisible
-            binding.ivWifi.isVisible = snapshot.wifiVisible
+        val wifiVis = showWifi && snapshot.wifiVisible
+        if (lastWifiVisible != wifiVis) {
+            lastWifiVisible = wifiVis
+            binding.ivWifi.isVisible = wifiVis
         }
-        if (snapshot.wifiVisible && lastWifiAlpha != snapshot.wifiAlpha) {
+        if (wifiVis && lastWifiAlpha != snapshot.wifiAlpha) {
             lastWifiAlpha = snapshot.wifiAlpha
             binding.ivWifi.alpha = snapshot.wifiAlpha
         }
-        if (lastVpnVisible != snapshot.vpnVisible) {
-            lastVpnVisible = snapshot.vpnVisible
-            binding.ivVpn.isVisible = snapshot.vpnVisible
+        val vpnVis = showVpn && snapshot.vpnVisible
+        if (lastVpnVisible != vpnVis) {
+            lastVpnVisible = vpnVis
+            binding.ivVpn.isVisible = vpnVis
         }
         if (lastRailLabel != snapshot.railLabel) {
             lastRailLabel = snapshot.railLabel
@@ -656,18 +845,47 @@ class TopBarDelegate(
             launch {
                 ServiceLocator.bt.state.collectLatest { refreshBtIndicators() }
             }
+            launch {
+                ServiceLocator.source.state.collectLatest { refreshVoltageIndicator() }
+            }
+        }
+    }
+
+    private fun refreshVoltageIndicator() {
+        val rawTenths = ServiceLocator.source.state.value.voltageTenths
+        if (!showVoltage || rawTenths !in 50..200) {
+            binding.voltageCluster.isVisible = false
+            lastVoltageText = null
+            return
+        }
+        val tenths = rawTenths + voltageOffsetTenths
+        val text = String.format(Locale.US, "%.1fV", tenths / 10f)
+        val color = when {
+            tenths < 112 || tenths > 152 -> 0xFFFF6B6B.toInt()
+            tenths < 118 -> 0xFFFFB74D.toInt()
+            else -> 0xFFFFFFFF.toInt()
+        }
+        binding.voltageCluster.isVisible = true
+        if (lastVoltageText != text) {
+            lastVoltageText = text
+            binding.tvVoltage.text = text
+        }
+        if (lastVoltageColor != color) {
+            lastVoltageColor = color
+            binding.tvVoltage.setTextColor(color)
+            binding.ivVoltage.setColorFilter(color)
         }
     }
 
     private fun refreshBtIndicators() {
         val info = SystemUiState.info.value
         val bt = ServiceLocator.bt.state.value
-        val btConnected = !info.bt.isNullOrBlank() || bt.deviceName.isNotBlank() || bt.a2dpState > 0
+        val btConnected = showBt && (!info.bt.isNullOrBlank() || bt.deviceName.isNotBlank() || bt.a2dpState > 0)
         if (lastBtConnected != btConnected) {
             lastBtConnected = btConnected
             binding.ivBt.isVisible = btConnected
         }
-        val batteryText = if (info.btBattery >= 0) {
+        val batteryText = if (showBtBattery && info.btBattery >= 0) {
             String.format(Locale.US, "%d%%", info.btBattery)
         } else {
             null

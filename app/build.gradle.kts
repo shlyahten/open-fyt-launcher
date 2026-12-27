@@ -14,6 +14,10 @@ android {
         versionName = "0.6.1"
     }
 
+    androidResources {
+        localeFilters += listOf("en", "ru")
+    }
+
     signingConfigs {
         create("platform") {
             val winKeystore = file("D:/Development/Android/Launcher/android-projects/tools/aosp-keys/platform.p12")
@@ -23,7 +27,7 @@ android {
             keyAlias = "platform"
             keyPassword = "android"
             storeType = "PKCS12"
-            enableV1Signing = true
+            enableV1Signing = false
             enableV2Signing = true
         }
     }

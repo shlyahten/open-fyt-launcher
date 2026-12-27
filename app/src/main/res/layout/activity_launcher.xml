@@ -17,6 +17,96 @@
         app:layout_constraintTop_toTopOf="parent">
 
         <LinearLayout
+            android:id="@+id/voltageCluster"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="18px"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/ivVoltage"
+                android:layout_width="28px"
+                android:layout_height="28px"
+                android:contentDescription="@null"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_car_battery"
+                app:tint="#FFFFFFFF" />
+
+            <TextView
+                android:id="@+id/tvVoltage"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4px"
+                android:fontFamily="sans-serif"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:textColor="#FFFFFFFF"
+                android:textSize="22px" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/ramSwapCluster"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="18px"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/ivRamSwap"
+                android:layout_width="28px"
+                android:layout_height="28px"
+                android:contentDescription="@null"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_memory"
+                app:tint="#FFFFFFFF" />
+
+            <TextView
+                android:id="@+id/tvRamSwap"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4px"
+                android:fontFamily="sans-serif"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:textColor="#FFFFFFFF"
+                android:textSize="22px" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/cpuTempCluster"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="18px"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/ivCpuTemp"
+                android:layout_width="30px"
+                android:layout_height="30px"
+                android:contentDescription="@null"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_temp"
+                app:tint="#FFFFFFFF" />
+
+            <TextView
+                android:id="@+id/tvCpuTemp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="2px"
+                android:fontFamily="sans-serif"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:textColor="#FFFFFFFF"
+                android:textSize="22px" />
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/gpsCluster"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

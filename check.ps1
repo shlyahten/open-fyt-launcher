@@ -1,13 +1,16 @@
-# check.ps1 — единая проверка сборки Launcher9: clean, debug/release APK, lint и unit-тесты.
+﻿# check.ps1 — единая проверка сборки Launcher9: clean, debug/release APK, lint и unit-тесты.
 #
 # Пример:
-#   .\check.ps1                          # полный прогон (clean + assemble + lintRelease + testDebugUnitTest)
+#   .\check.ps1                          # быстрый инкрементальный прогон (assemble + lintRelease + testDebugUnitTest)
+#   .\check.ps1 -Clean                   # полный прогон с clean (для релизной проверки)
 #
 # Замечания:
 #   * testDebugUnitTest запускает JVM unit-тесты (LauncherPureLogicTest, LauncherRefactorTests);
 #   * lintRelease должен быть зелёным (0 errors); system-права осознанно в app/lint.xml.
 [CmdletBinding()]
-param()
+param(
+    [switch]$Clean
+)
 
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -23,8 +26,10 @@ $apksignerJar = Join-Path $buildTools 'lib\apksigner.jar'
 
 $releaseApk = 'app\build\outputs\apk\release\app-release.apk'
 
-Write-Host '==> Gradle: clean assembleDebug assembleRelease lintRelease testDebugUnitTest'
-& .\gradlew.bat clean assembleDebug assembleRelease lintRelease testDebugUnitTest
+$gradleTasks = @('assembleDebug', 'assembleRelease', 'lintRelease', 'testDebugUnitTest')
+if ($Clean) { $gradleTasks = @('clean') + $gradleTasks }
+Write-Host "==> Gradle: $($gradleTasks -join ' ')"
+& .\gradlew.bat @gradleTasks
 if ($LASTEXITCODE -ne 0) { throw "Gradle check завершился с кодом $LASTEXITCODE" }
 
 foreach ($apk in @('app\build\outputs\apk\debug\app-debug.apk', $releaseApk)) {

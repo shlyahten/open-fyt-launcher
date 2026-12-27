@@ -17,10 +17,15 @@ class SourceController(private val appContext: Context) {
         private const val PROP_NAVI = "sys.navi.packagename"
         private const val PROP_EMBEDDED_PKG = "persist.launcher.embedded_pkg"
         private const val PROP_EMBEDDED_WINDOW = "persist.launcher.embedded_window"
-        private val REGISTER_CODES = listOf(FytMain.CB_APP_ID, FytMain.CB_NAVI_PKG)
+        private val REGISTER_CODES = listOf(FytMain.CB_APP_ID, FytMain.CB_NAVI_PKG, FytMain.CB_VOLTAGE)
     }
 
-    data class State(val appId: Int = -1, val naviPackage: String = "")
+    data class State(
+        val appId: Int = -1,
+        val naviPackage: String = "",
+        /** Напряжение АКБ в десятых долях вольта (например 126 = 12.6V); -1 — неизвестно. */
+        val voltageTenths: Int = -1,
+    )
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
@@ -43,6 +48,10 @@ class SourceController(private val appContext: Context) {
                 val reported = strs?.firstOrNull().orEmpty()
                 _state.update { it.copy(naviPackage = reported) }
                 ensureNaviPackageSynced()
+            }
+            FytMain.CB_VOLTAGE -> {
+                val raw = ints?.firstOrNull() ?: return@FytModuleClient
+                _state.update { it.copy(voltageTenths = raw) }
             }
         }
     }

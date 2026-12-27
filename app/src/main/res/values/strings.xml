@@ -71,6 +71,16 @@
     <string name="settings_pip_slots">Пакеты слотов PiP (map / drive / lmt / dvr)</string>
     <string name="settings_auto_pip">Автозапуск PiP при возврате на HOME</string>
     <string name="settings_themed_drawer_icons">Единая подложка иконок на главном экране</string>
+    <string name="settings_topbar_title">Индикаторы верхней панели</string>
+    <string name="settings_show_cpu_temp">Температура CPU</string>
+    <string name="settings_show_ram_swap">Использование RAM (%)</string>
+    <string name="settings_show_voltage">Напряжение АКБ</string>
+    <string name="settings_voltage_offset">Поправка напряжения АКБ</string>
+    <string name="settings_show_gps">GPS (спутники)</string>
+    <string name="settings_show_wifi">Wi-Fi</string>
+    <string name="settings_show_vpn">VPN</string>
+    <string name="settings_show_bt">Bluetooth</string>
+    <string name="settings_show_bt_battery">Заряд Bluetooth-устройства</string>
     <string name="settings_apply">Применить</string>
     <string name="settings_dock">Закреплённые приложения дока</string>
     <string name="settings_export_dock">Экспорт конфигурации дока</string>

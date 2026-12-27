@@ -42,6 +42,15 @@ class SettingsActivity : AppCompatActivity() {
         binding.cbDrawerThemedIcons.setOnCheckedChangeListener { _, isChecked ->
             M3ThemeEngine.setDrawerThemedIconsEnabled(this, isChecked)
         }
+        bindTopBarToggle(binding.cbShowCpuTemp, KEY_TOPBAR_CPU_TEMP)
+        bindTopBarToggle(binding.cbShowRamSwap, KEY_TOPBAR_RAM_SWAP)
+        bindTopBarToggle(binding.cbShowVoltage, KEY_TOPBAR_VOLTAGE)
+        bindVoltageOffsetControl()
+        bindTopBarToggle(binding.cbShowGps, KEY_TOPBAR_GPS)
+        bindTopBarToggle(binding.cbShowWifi, KEY_TOPBAR_WIFI)
+        bindTopBarToggle(binding.cbShowVpn, KEY_TOPBAR_VPN)
+        bindTopBarToggle(binding.cbShowBt, KEY_TOPBAR_BT)
+        bindTopBarToggle(binding.cbShowBtBattery, KEY_TOPBAR_BT_BATTERY)
         refreshDockLabel()
 
         binding.btnPickPipMain.setOnClickListener {
@@ -108,6 +117,42 @@ class SettingsActivity : AppCompatActivity() {
         ServiceLocator.source.setNaviPackage(pkg)
     }
 
+    private fun bindTopBarToggle(
+        switch: com.google.android.material.materialswitch.MaterialSwitch,
+        key: String,
+    ) {
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        switch.isChecked = prefs.getBoolean(key, true)
+        switch.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean(key, isChecked).apply()
+        }
+    }
+
+    private fun bindVoltageOffsetControl() {
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        var offset = prefs.getInt(KEY_TOPBAR_VOLTAGE_OFFSET_TENTHS, DEFAULT_VOLTAGE_OFFSET_TENTHS)
+            .coerceIn(-30, 30)
+        fun render() {
+            val sign = if (offset > 0) "+" else ""
+            binding.tvVoltOffsetValue.text = String.format(java.util.Locale.US, "%s%.1fV", sign, offset / 10f)
+        }
+        render()
+        binding.btnVoltOffsetMinus.setOnClickListener {
+            if (offset > -30) {
+                offset--
+                prefs.edit().putInt(KEY_TOPBAR_VOLTAGE_OFFSET_TENTHS, offset).apply()
+                render()
+            }
+        }
+        binding.btnVoltOffsetPlus.setOnClickListener {
+            if (offset < 30) {
+                offset++
+                prefs.edit().putInt(KEY_TOPBAR_VOLTAGE_OFFSET_TENTHS, offset).apply()
+                render()
+            }
+        }
+    }
+
     private fun refreshDockLabel() {
         binding.tvDockCurrent.text = DockPrefs.load(this).joinToString("\n")
     }
@@ -126,9 +171,28 @@ class SettingsActivity : AppCompatActivity() {
     companion object {
         const val PREFS = "launcher9_settings"
         const val KEY_AUTO_PIP = "autopip_on_home"
+        const val KEY_TOPBAR_CPU_TEMP = "topbar_show_cpu_temp"
+        const val KEY_TOPBAR_RAM_SWAP = "topbar_show_ram_swap"
+        const val KEY_TOPBAR_VOLTAGE = "topbar_show_voltage"
+        const val KEY_TOPBAR_VOLTAGE_OFFSET_TENTHS = "topbar_voltage_offset_tenths"
+        const val DEFAULT_VOLTAGE_OFFSET_TENTHS = 4
+        const val KEY_TOPBAR_GPS = "topbar_show_gps"
+        const val KEY_TOPBAR_WIFI = "topbar_show_wifi"
+        const val KEY_TOPBAR_VPN = "topbar_show_vpn"
+        const val KEY_TOPBAR_BT = "topbar_show_bt"
+        const val KEY_TOPBAR_BT_BATTERY = "topbar_show_bt_battery"
 
         fun isAutoPipEnabled(context: Context): Boolean =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getBoolean(KEY_AUTO_PIP, true)
+
+        fun isTopBarItemEnabled(context: Context, key: String): Boolean =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(key, true)
+
+        fun voltageOffsetTenths(context: Context): Int =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getInt(KEY_TOPBAR_VOLTAGE_OFFSET_TENTHS, DEFAULT_VOLTAGE_OFFSET_TENTHS)
+                .coerceIn(-30, 30)
     }
 }

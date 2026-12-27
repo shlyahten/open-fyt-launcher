@@ -102,7 +102,136 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Группа 2: Слоты PiP -->
+            <!-- Группа 2: Индикаторы верхней панели -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardSettingsTopBar"
+                style="@style/Widget.Launcher9.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20px">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="28px">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/settings_topbar_title"
+                        android:textAppearance="@style/TextAppearance.Launcher9.Title" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/cbShowCpuTemp"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16px"
+                        android:text="@string/settings_show_cpu_temp"
+                        android:textAppearance="@style/TextAppearance.Launcher9.Body" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/cbShowRamSwap"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12px"
+                        android:text="@string/settings_show_ram_swap"
+                        android:textAppearance="@style/TextAppearance.Launcher9.Body" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/cbShowVoltage"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12px"
+                        android:text="@string/settings_show_voltage"
+                        android:textAppearance="@style/TextAppearance.Launcher9.Body" />
+
+                    <LinearLayout
+                        android:id="@+id/layoutVoltageOffset"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8px"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/settings_voltage_offset"
+                            android:textAppearance="@style/TextAppearance.Launcher9.Body.Secondary" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnVoltOffsetMinus"
+                            style="@style/Widget.Launcher9.Button.Tonal"
+                            android:layout_width="68px"
+                            android:layout_height="56px"
+                            android:paddingStart="0px"
+                            android:paddingEnd="0px"
+                            android:text="−" />
+
+                        <TextView
+                            android:id="@+id/tvVoltOffsetValue"
+                            android:layout_width="96px"
+                            android:layout_height="wrap_content"
+                            android:fontFeatureSettings="tnum"
+                            android:gravity="center"
+                            android:text="+0.4V"
+                            android:textAppearance="@style/TextAppearance.Launcher9.Body" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnVoltOffsetPlus"
+                            style="@style/Widget.Launcher9.Button.Tonal"
+                            android:layout_width="68px"
+                            android:layout_height="56px"
+                            android:paddingStart="0px"
+                            android:paddingEnd="0px"
+                            android:text="+" />
+                    </LinearLayout>
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/cbShowGps"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12px"
+                        android:text="@string/settings_show_gps"
+                        android:textAppearance="@style/TextAppearance.Launcher9.Body" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/cbShowWifi"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12px"
+                        android:text="@string/settings_show_wifi"
+                        android:textAppearance="@style/TextAppearance.Launcher9.Body" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/cbShowVpn"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12px"
+                        android:text="@string/settings_show_vpn"
+                        android:textAppearance="@style/TextAppearance.Launcher9.Body" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/cbShowBt"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12px"
+                        android:text="@string/settings_show_bt"
+                        android:textAppearance="@style/TextAppearance.Launcher9.Body" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/cbShowBtBattery"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12px"
+                        android:text="@string/settings_show_bt_battery"
+                        android:textAppearance="@style/TextAppearance.Launcher9.Body" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Группа 3: Слоты PiP -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardSettingsPipSlots"
                 style="@style/Widget.Launcher9.Card"

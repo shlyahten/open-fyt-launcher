@@ -151,6 +151,8 @@ object FytMain {
     const val CB_MEDIA_KEY = 37
     const val CB_SWC_CUSTOM = 60
     const val CB_CARLINK = 113
+    /** Напряжение АКБ авто от MCU в десятых долях вольта (например 116 = 11.6V, проверено на ГУ). */
+    const val CB_VOLTAGE = 114
 
     object AppId {
         /** 0 = APP_ID_NULL (idle / no active native FYT source). */

@@ -1,29 +1,41 @@
 #!/usr/bin/env bash
 # deploy.sh — однокомандная сборка и установка Launcher9 на ГУ (Этап 13.2).
-# Использование: ./deploy.sh [serial] [debug|release|--build-only]   (по умолчанию 10.8.0.3:5555 debug)
+# Использование: ./deploy.sh [serial] [debug|release|--build-only] [--offline]
+#   (по умолчанию 10.8.0.3:5555 debug)
 set -euo pipefail
 
 cd "$(dirname "$0")"
 
 SERIAL="${1:-10.8.0.3:5555}"
 BUILD="${2:-debug}"
+OFFLINE_FLAG=""
+if [ "${3:-}" = "--offline" ]; then
+    OFFLINE_FLAG="--offline"
+fi
+
+# CM4 имеет 3.7 ГБ RAM: переопределяем -Xmx4096m из gradle.properties, чтобы демон не уходил в swap.
+GRADLE_JVMARGS="${GRADLE_JVMARGS:--Xmx2048m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8}"
+export GRADLE_USER_HOME="${GRADLE_USER_HOME:-/mnt/hdd/android-projects/.gradle-cache}"
+
+GRADLE_ARGS=(-Dorg.gradle.daemon=true -Dorg.gradle.jvmargs="$GRADLE_JVMARGS")
+if [ -n "$OFFLINE_FLAG" ]; then
+    GRADLE_ARGS+=("$OFFLINE_FLAG")
+fi
+
 case "$BUILD" in
   debug)   APK="app/build/outputs/apk/debug/app-debug.apk"   ; TASK="assembleDebug" ;;
   release) APK="app/build/outputs/apk/release/app-release.apk"; TASK="assembleRelease" ;;
   --build-only)
     echo "==> Режим только сборки (без установки)"
-    export GRADLE_USER_HOME=/mnt/hdd/android-projects/.gradle-cache
-    bash gradlew assembleDebug assembleRelease --no-daemon
+    bash gradlew assembleDebug assembleRelease "${GRADLE_ARGS[@]}"
     echo "==> Готово (только сборка)"
     exit 0
     ;;
   *) echo "Неверная сборка: $BUILD (используйте debug|release|--build-only)" >&2; exit 1 ;;
 esac
 
-export GRADLE_USER_HOME=/mnt/hdd/android-projects/.gradle-cache
-
 echo "==> Сборка $TASK"
-bash gradlew "$TASK" --no-daemon
+bash gradlew "$TASK" "${GRADLE_ARGS[@]}"
 
 if [ ! -f "$APK" ]; then
     echo "ОШИБКА: APK не найден: $APK" >&2
@@ -37,17 +49,18 @@ if ! adb -s "$SERIAL" get-state >/dev/null 2>&1; then
     exit 1
 fi
 
-echo "==> Установка $APK ($BUILD)"
-adb -s "$SERIAL" install -r "$APK"
-
-# При релизной сборке также обновляем APK в Magisk-модуле на устройстве,
-# чтобы изменения сохранялись после перезагрузки и сброса /data/app.
+# Для release загружаем APK на устройство один раз и переиспользуем его
+# для pm install и обновления Magisk-модуля (экономит передачу по WireGuard).
 if [ "$BUILD" = "release" ]; then
     MAGISK_APK_PATH="/data/adb/modules/teyes_launcher9/system/priv-app/Launcher9/Launcher9.apk"
-    echo "==> Обновление Magisk-модуля: $MAGISK_APK_PATH"
-    adb -s "$SERIAL" push "$APK" /data/local/tmp/Launcher9.apk
-    adb -s "$SERIAL" shell su -c "cp /data/local/tmp/Launcher9.apk $MAGISK_APK_PATH && chmod 644 $MAGISK_APK_PATH && rm /data/local/tmp/Launcher9.apk"
+    TMP_APK="/data/local/tmp/Launcher9.apk"
+    echo "==> Загрузка и установка $APK ($BUILD) + обновление Magisk-модуля"
+    adb -s "$SERIAL" push "$APK" "$TMP_APK"
+    adb -s "$SERIAL" shell "pm install -r -t $TMP_APK && su -c 'cp $TMP_APK $MAGISK_APK_PATH && chmod 644 $MAGISK_APK_PATH' && rm -f $TMP_APK"
     echo "==> Magisk-модуль обновлён"
+else
+    echo "==> Установка $APK ($BUILD)"
+    adb -s "$SERIAL" install -r "$APK"
 fi
 
 # Вендорский ActiveServices.lsecStartAllow() (UNISOC/Teyes) запрещает
