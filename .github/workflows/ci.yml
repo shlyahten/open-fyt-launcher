@@ -21,11 +21,13 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build debug, run lint and unit tests
-        run: ./gradlew assembleDebug lintRelease testDebugUnitTest --no-daemon
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug lintRelease testDebugUnitTest --no-daemon
 
       - name: Verify release artifact packaging
         run: |
-          chmod +x scripts/build-release-artifacts.sh
+          chmod +x gradlew scripts/build-release-artifacts.sh
           ./gradlew assembleRelease --no-daemon
           VERSION_NAME=$(grep -oE 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -1 | sed -E 's/.*"([^"]+)"/\1/')
           VERSION_CODE=$(grep -oE 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -1 | sed -E 's/[^0-9]//g')
