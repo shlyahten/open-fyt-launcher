@@ -145,6 +145,7 @@ class LauncherActivity : AppCompatActivity() {
         topBar.bind()
         applyDynamicTheme(force = true)
         maybeShowSettingsOnboarding()
+        ChangelogDialog.maybeShow(this, onboardingDone = !onboardingActive)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {

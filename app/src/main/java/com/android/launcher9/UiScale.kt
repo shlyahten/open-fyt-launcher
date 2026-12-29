@@ -190,26 +190,32 @@ object UiScale {
             if (view.textSize > 0f) {
                 view.setTextSize(TypedValue.COMPLEX_UNIT_PX, view.textSize * su)
             }
-            if (view.compoundDrawablePadding != 0) {
-                view.compoundDrawablePadding = (view.compoundDrawablePadding * su).roundToInt()
-            }
-            val drawables = view.compoundDrawablesRelative
-            if (drawables.any { it != null }) {
-                val scaled = drawables.map { d ->
-                    d?.mutate()?.also {
-                        val bw = if (it.bounds.width() > 0) it.bounds.width() else it.intrinsicWidth
-                        val bh = if (it.bounds.height() > 0) it.bounds.height() else it.intrinsicHeight
-                        if (bw > 0 && bh > 0) {
-                            it.setBounds(
-                                0,
-                                0,
-                                (bw * su).roundToInt().coerceAtLeast(1),
-                                (bh * su).roundToInt().coerceAtLeast(1),
-                            )
+            // MaterialButton управляет своей иконкой через iconSize / iconPadding и
+            // рассчитывает bounds для центрирования внутри updateIconPosition().
+            // Повторное масштабирование compoundDrawablesRelative сжимает иконку дважды
+            // (su * su) и сбрасывает смещение в (0, 0), ломая центрирование.
+            if (view !is MaterialButton) {
+                if (view.compoundDrawablePadding != 0) {
+                    view.compoundDrawablePadding = (view.compoundDrawablePadding * su).roundToInt()
+                }
+                val drawables = view.compoundDrawablesRelative
+                if (drawables.any { it != null }) {
+                    val scaled = drawables.map { d ->
+                        d?.mutate()?.also {
+                            val bw = if (it.bounds.width() > 0) it.bounds.width() else it.intrinsicWidth
+                            val bh = if (it.bounds.height() > 0) it.bounds.height() else it.intrinsicHeight
+                            if (bw > 0 && bh > 0) {
+                                it.setBounds(
+                                    0,
+                                    0,
+                                    (bw * su).roundToInt().coerceAtLeast(1),
+                                    (bh * su).roundToInt().coerceAtLeast(1),
+                                )
+                            }
                         }
                     }
+                    view.setCompoundDrawablesRelative(scaled[0], scaled[1], scaled[2], scaled[3])
                 }
-                view.setCompoundDrawablesRelative(scaled[0], scaled[1], scaled[2], scaled[3])
             }
         }
 

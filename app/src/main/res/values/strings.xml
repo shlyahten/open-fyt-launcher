@@ -119,6 +119,10 @@
     <string name="onboarding_settings_hold_hint">Удерживайте кнопку, чтобы открыть настройки лаунчера</string>
     <string name="onboarding_skip">Пропустить</string>
 
+    <string name="changelog_title">Что нового в %1$s</string>
+    <string name="changelog_body">• Исправлены размеры и центрирование иконок в боковом меню, виджетах и кнопке закрытия App Drawer на экранах 1280×720.\n• Возвращены иконки «+» в пустых слотах дока на 1280×720.\n• Добавлено окно списка изменений при первом запуске после обновления (поверх PiP).</string>
+    <string name="changelog_ok">Понятно</string>
+
     <!-- Content descriptions для векторных иконок (Material-стиль, без эмодзи). -->
     <string name="cd_apps">Приложения</string>
     <string name="cd_settings">Настройки</string>

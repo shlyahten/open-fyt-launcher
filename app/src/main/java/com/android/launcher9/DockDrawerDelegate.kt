@@ -267,14 +267,18 @@ class DockDrawerDelegate(
         icon.scaleType = ImageView.ScaleType.FIT_XY
         val bg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 22f
+            cornerRadius = UiScale.pxF(context, 22f)
             setColor(palette.surfaceContainerHighest)
         }
         val plus = ContextCompat.getDrawable(context, R.drawable.ic_add)?.mutate()?.apply {
             setTint(palette.primary)
         }
         icon.setImageDrawable(
-            if (plus != null) LayerDrawable(arrayOf(bg, InsetDrawable(plus, 44))) else bg
+            if (plus != null) {
+                LayerDrawable(arrayOf(bg, InsetDrawable(plus, UiScale.px(context, 44))))
+            } else {
+                bg
+            }
         )
         label.text = context.getString(R.string.dock_add_slot)
         label.setTextColor(palette.onSurfaceVariant)
