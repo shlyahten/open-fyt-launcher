@@ -56,11 +56,18 @@ object ChangelogDialog {
         return show(context)
     }
 
+    private fun loadChangelogText(context: Context): String = runCatching {
+        context.assets.open("changelog.txt").bufferedReader(Charsets.UTF_8).use {
+            it.readText().trim()
+        }
+    }.getOrDefault("").ifBlank {
+        context.getString(R.string.changelog_body)
+    }
+
     fun show(context: Context): AlertDialog {
         val versionName = AppUpdater.currentVersionName(context)
         val view = LayoutInflater.from(context).inflate(R.layout.dialog_changelog, null)
-        view.findViewById<TextView>(R.id.tvChangelogBody).text =
-            context.getString(R.string.changelog_body)
+        view.findViewById<TextView>(R.id.tvChangelogBody).text = loadChangelogText(context)
         UiScale.scaleViewTree(context, view)
 
         val dialog = MaterialAlertDialogBuilder(context)

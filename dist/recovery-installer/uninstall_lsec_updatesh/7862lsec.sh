@@ -1,7 +1,7 @@
 #!/system/bin/sh
-# Удаление Launcher9 (com.android.launcher9) без root/Magisk через штатный lsec6315update.
-# Чтобы применить удаление: скопируйте содержимое папки uninstall_lsec_updatesh/
-# в папку lsec_updatesh/ на FAT32-флешке рядом с lsec6315update.
+# Универсальное удаление Launcher9 (com.android.launcher9) для ГУ FYT.
+# Чтобы удалить: скопируйте содержимое папки uninstall_lsec_updatesh/
+# в папку lsec_updatesh/ на FAT32-флешке рядом с файлами lsec*update.
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
 LOG="$SCRIPT_DIR/uninstall_launcher9.log"
@@ -9,7 +9,7 @@ log() {
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" | tee -a "$LOG"
 }
 
-log "=== Launcher9 uninstaller (UIS7862 / API 29) ==="
+log "=== Launcher9 universal FYT uninstaller ==="
 
 for BASE in /oem /system; do
     if [ -d "$BASE/priv-app/Launcher9" ] || [ -f "$BASE/etc/permissions/privapp-permissions-com.android.launcher9.xml" ]; then

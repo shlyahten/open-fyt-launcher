@@ -1,11 +1,17 @@
 #!/system/bin/sh
-# Установщик Launcher9 (com.android.launcher9) для ГУ FYT UIS7862 / UMS512 (Android 10)
-# Запускается штатным загрузчиком обновлений lsec6315update из папки lsec_updatesh/.
+# Универсальный установщик Launcher9 (com.android.launcher9) для ГУ FYT
+# UIS7862 (lsec6315update) / UIS8581A, SC9863 (lsec6316update) /
+# SC9853i (lsec6521update) / SP7731E, UIS8141E (lsec6523update).
 # ВАЖНО: штатный com.android.launcher8 НЕ удаляется (безопасный откат сохраняется).
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
 if [ ! -f "$SCRIPT_DIR/Launcher9/Launcher9.apk" ]; then
-    SCRIPT_DIR="/storage/sdcard1/lsec_updatesh"
+    for CAND in /storage/sdcard1/lsec_updatesh /storage/usbotg/lsec_updatesh /mnt/media_rw/*/lsec_updatesh; do
+        if [ -f "$CAND/Launcher9/Launcher9.apk" ]; then
+            SCRIPT_DIR="$CAND"
+            break
+        fi
+    done
 fi
 
 LOG="$SCRIPT_DIR/install_launcher9.log"
@@ -13,8 +19,9 @@ log() {
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" | tee -a "$LOG"
 }
 
-log "=== Launcher9 installer (UIS7862 / API 29) ==="
+log "=== Launcher9 universal FYT installer ==="
 log "SCRIPT_DIR=$SCRIPT_DIR"
+log "Hardware: $(getprop ro.hardware 2>/dev/null) / $(getprop ro.board.platform 2>/dev/null) / SDK $(getprop ro.build.version.sdk 2>/dev/null)"
 
 APK_SRC="$SCRIPT_DIR/Launcher9/Launcher9.apk"
 PERM_SRC="$SCRIPT_DIR/permissions/privapp-permissions-com.android.launcher9.xml"
@@ -28,7 +35,7 @@ if [ ! -f "$PERM_SRC" ]; then
     exit 1
 fi
 
-# Выбираем раздел установки: /oem (штатный на FYT UIS7862) или /system (fallback).
+# Выбираем раздел установки: /oem (штатный на FYT) или /system (fallback).
 TARGET_BASE=""
 if [ -d /oem/priv-app ]; then
     mount -o rw,remount /oem 2>/dev/null || true
@@ -70,5 +77,5 @@ setprop persist.lsec.launcher com.android.launcher9 2>/dev/null || true
 
 sync
 log "OK: Launcher9 установлен в $TARGET_BASE/priv-app/Launcher9/"
-log "После перезагрузки запустите ярлык Launcher9 для переключения HOME (или задайте через ADB)."
+log "Please wait green text, then remove USB drive after 5 seconds."
 exit 0

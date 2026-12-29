@@ -1,0 +1,93 @@
+name: Auto Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "README.md"
+      - "docs/**"
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump mode"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: "!contains(github.event.head_commit.message, '[skip ci]') && !startsWith(github.event.head_commit.message, 'chore(release):')"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Bump version and generate changelog
+        id: version
+        env:
+          BUMP_OVERRIDE: ${{ inputs.bump || 'auto' }}
+        run: python3 scripts/bump-and-changelog.py
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build release APK, run lint and unit tests
+        run: ./gradlew assembleRelease lintRelease testDebugUnitTest --no-daemon
+
+      - name: Build release ZIP artifacts
+        run: |
+          chmod +x scripts/build-release-artifacts.sh
+          ./scripts/build-release-artifacts.sh "${{ steps.version.outputs.tag }}" "${{ steps.version.outputs.version_code }}"
+
+      - name: Append SHA-256 checksums to release notes
+        run: |
+          {
+            echo ""
+            echo "### Файлы и контрольные суммы (SHA-256)"
+            for f in build/release-artifacts/*; do
+              name=$(basename "$f")
+              sha=$(sha256sum "$f" | awk '{print $1}')
+              echo "- \`${name}\`: \`${sha}\`"
+            done
+          } >> build/release-notes.md
+
+      - name: Commit version bump and tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/build.gradle.kts app/src/main/assets/changelog.txt
+          git commit -m "chore(release): ${{ steps.version.outputs.tag }} [skip ci]"
+          git tag -a "${{ steps.version.outputs.tag }}" -m "${{ steps.version.outputs.tag }}"
+          git push origin HEAD:main
+          git push origin "${{ steps.version.outputs.tag }}"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.version.outputs.tag }}" \
+            build/release-artifacts/* \
+            --title "${{ steps.version.outputs.tag }} (versionCode ${{ steps.version.outputs.version_code }})" \
+            --notes-file build/release-notes.md \
+            --latest
