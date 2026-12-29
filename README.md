@@ -1,26 +1,83 @@
-# open-fyt-launcher — Launcher9 (аналог штатного лаунчера Teyes CC3 / FYT)
+# open-fyt-launcher (Launcher9)
 
-Пакет: **`com.android.launcher9`** (`versionCode = 10`, `versionName = "0.6.2"`). Префикс `com.android.launcher*` обязателен для маршрутизации `WINDOWING_MODE_MPIP` в системном `services.jar` (см. [`../launcher-re/ANALYSIS.md`](../launcher-re/ANALYSIS.md) §3.2).
+[![GitHub Release](https://img.shields.io/github/v/release/shlyahten/open-fyt-launcher?label=release)](https://github.com/shlyahten/open-fyt-launcher/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/shlyahten/open-fyt-launcher/total?label=downloads)](https://github.com/shlyahten/open-fyt-launcher/releases)
+[![Platform](https://img.shields.io/badge/Android-10%20(API%2029)%20%7C%20min%2024-3DDC84?logo=android&logoColor=white)](https://github.com/shlyahten/open-fyt-launcher/releases/latest)
+[![Screens](https://img.shields.io/badge/Screens-2000%C3%971200%20%7C%201280%C3%97720-blue)](#поддерживаемые-платформы-и-требования)
 
-## Текущий статус (29.12.2026)
-- Одноэкранная архитектура (`activity_main.xml` + `activity_launcher.xml`), Kotlin + ViewBinding + Material 3, 2 AIDL-контракта (`com.syu.ipc`) и JVM unit-тесты (`LauncherPureLogicTest`, `LauncherRefactorTests`, `AppUpdaterTest`).
-- **Что нового в `v10 / 0.6.2`:**
-  - **Верхняя панель (`topBar`) и калибровка:** напряжение АКБ (`FytMain.CB_VOLTAGE = 114` с поправкой `±0.1V`, по умолчанию `+0.4V`), температура CPU (`/sys/class/thermal`), занятая RAM в `%` (`/proc/meminfo`), GPS (`GnssStatus`), Wi-Fi, VPN (иконка ключа), Bluetooth и заряд BT-устройства; каждый индикатор отключается в `SettingsActivity` (при отключении опрос/подписка не запускаются).
-  - **Автообновление через GitHub Releases ([`AppUpdater.kt`](app/src/main/java/com/android/launcher9/AppUpdater.kt)):** фоновая проверка раз в 12 ч (с задержкой 4 с при старте), переключатель и кнопка принудительной проверки в настройках, проверка `packageName` и SHA-256 подписи перед запуском системного установщика.
-  - **Переключение на другой лаунчер без root ([`HomeSwitcher.kt`](app/src/main/java/com/android/launcher9/HomeSwitcher.kt)):** кнопка «Переключить лаунчер» в настройках (динамический поиск `CATEGORY_HOME`, смена `persist.lsec.launcher` и `ROLE_HOME`).
-  - **Обучение при первом запуске ([`SpotlightScrimView.kt`](app/src/main/java/com/android/launcher9/SpotlightScrimView.kt)):** статичная подсветка кнопки настроек (без непрерывных анимаций) с подсказкой о долгом нажатии и кнопкой «Пропустить».
-  - **Адаптация под `1280×720` ([`UiScale.kt`](app/src/main/java/com/android/launcher9/UiScale.kt)):** пропорциональное масштабирование интерфейса на экранах меньше `1800×1000` (без накладных расходов на `2000×1200`).
-  - **Системные обои и недавние приложения:** `WallpaperStore.syncSystemWallpaperIfNeeded()` синхронизирует фон системы (`WallpaperManager`), чтобы в меню Recents отображались актуальные обои.
-  - **Исправление виджета музыки:** задан `cornerRadius` для динамического градиента `musicScrim` в `M3ThemeEngine.applyMusicAccent()` (убраны чёрные уголки), кнопки поправки напряжения `−`/`+` приведены к общей M3-теме.
-  - **Recovery-установщик без root/Magisk:** скрипты `lsec_updatesh` / `uninstall_lsec_updatesh` и инструкция [`dist/recovery-installer/README_INSTALL.md`](dist/recovery-installer/README_INSTALL.md).
-- **Выполнены Этапы A, B, C и пост-релизные доработки (`v9 / 0.6.1`):** отключены погода, голос (`VoiceController`/`top_ll_voice`), магазин тем, `ViewPager2`/`AppWidgetHost`, удалены неиспользуемые ресурсы; проведена живая сверка и приёмка на ГУ `10.8.0.3:5555` (стоковая карточка музыки с переключением плееров в виджете через `btnCloud`, тикер прогресса, HQ-обложки, FM-радио + `fmbd`, `OnlineRadio`, `BtController`, нативный PiP камеры ЗХ через `FOURCAMERA_REAR_BROADCAST_RECV`, лента обоев, Mute через `com.syu.ms.sound cmd 0`, правый топ-бар 1-в-1 со статус-баром + вызов оверлея `com.syu.showvoldialog`, а также ярлык возврата `SwitchLauncherActivity`).
-- **Развитие UI и рефакторинг под UIS7862A / Android 10 (23.12.2026):**
-  - Динамическая тёмная тема Material 3 (`M3ThemeEngine`: генерация палитры с контрастом WCAG AA по доминантному цвету обоев/обложки без boxing-аллокаций `HashMap`, тематические монохромные иконки в доке и App Drawer, морфинг Play/Pause, scrubbing-перемотка прогресса).
-  - Индикаторы Wi-Fi, VPN и числа спутников GPS (`GnssStatus`) в `topBar`, крупный уровень и тип сотовой сети в левой боковой панели, cold-boot пробуждение медиасессий (`MediaWakeHelper` / `MediaBrowser`).
-  - Рефакторинг под ограничения платформы (<100 МБ free RAM): потоковый `ImageDecoder` (`ALLOCATOR_SOFTWARE`, `MEMORY_POLICY_LOW_RAM`) и асинхронная загрузка обоев (`applyAsync`, `trimMemory`) без `readBytes()`; `O(1)` `IconCache` без Main-thread `PackageManager` IPC с дедупликацией декода на `Dispatchers.IO`; потокобезопасный `FytModuleClient` (`unlinkToDeath`, защита `connectJob`) и атомарные `MutableStateFlow.update`; мемоизация рефлексии (`SystemProps`, `MpipController`, `RadioController`); привязка фоновых слушателей и UI-коллекторов к `onStart()`/`onStop()` с выносом keep-alive `sqlfmserver` в `App`; асинхронный `AppCatalogLoader` (`ListAdapter` + `DiffUtil`) и декомпозиция делегатов медиакарточек и ленты обоев.
-- **PSS памяти на ГУ:**
-  - Штатный `com.android.launcher8`: **141 200 КБ** (с 309 Views, `SwapPss 65 283 КБ`, см. `session3/stock_launcher8/l8_meminfo.txt`); базовый замер `session1` — 122 373 КБ.
-  - `com.android.launcher9`: ~38.4–55.6 МБ (~147 Views, 1 Activity) в зависимости от активных карточек/обложек.
+Лёгкий, быстрый и современный лаунчер в стиле **Material 3 Expressive** для головных устройств **Teyes / FYT** (`UIS7862`, `UIS8581A / SC9863`, `SC9853i`, `SP7731E / UIS8141E`).
+
+Полноценная замена штатного `com.android.launcher8` с сохранением нативной интеграции с **PiP-навигатором**, **камерой ЗХ**, **FM/Online-радио**, **Bluetooth A2DP**, **кнопками руля (SWC)** и **системным оверлеем громкости** — но в **2.5–3.5× легче по памяти** и без лишнего балласта.
+
+---
+
+## Оглавление
+
+- [Почему Launcher9 лучше штатного](#почему-launcher9-лучше-штатного)
+- [Основные возможности](#основные-возможности)
+- [Демо и скриншоты](#демо-и-скриншоты)
+- [Поддерживаемые платформы и требования](#поддерживаемые-платформы-и-требования)
+- [Быстрая установка и удаление](#быстрая-установка-и-удаление)
+  - [Файлы в релизе](#файлы-в-релизе)
+  - [Способ 1. USB / Recovery без root (рекомендуемый)](#способ-1-usb--recovery-без-root-рекомендуемый)
+  - [Способ 2. Magisk-модуль](#способ-2-magisk-модуль)
+  - [Способ 3. Отдельный APK + ADB](#способ-3-отдельный-apk--adb)
+  - [Удаление и откат на штатный лаунчер](#удаление-и-откат-на-штатный-лаунчер)
+- [Частые вопросы и особенности](#частые-вопросы-и-особенности)
+- [Технические детали и архитектура (для разработчиков)](#технические-детали-и-архитектура-для-разработчиков)
+
+---
+
+## Почему Launcher9 лучше штатного
+
+| Параметр | Штатный `com.android.launcher8` | **Launcher9 (`com.android.launcher9`)** |
+|---|---|---|
+| Потребление ОЗУ (PSS на ГУ) | ~**122–141 МБ** (`SwapPss` ~65 МБ) | ~**38–56 МБ** |
+| Количество View на экране | ~309 Views | ~**147 Views** (1 экран, без лишней вложенности) |
+| Лишние модули (погода, голос, магазин тем, виджет-хост) | Встроены и едят память | **Полностью вырезаны** |
+| Дизайн и темизация | Фиксированные старые градиенты | **Material 3 Expressive** + автопалитра из обоев и обложки трека (WCAG AA) |
+| Поддержка `1280×720` и `2000×1200` | Отдельные сборки / обрезки | **Один APK** с автоматическим масштабированием (`UiScale`) |
+| Список приложений | Устаревшая сетка `3×4` без поиска | **7 колонок + мгновенный поиск**, закрепление в док и назначение в PiP |
+| Выбор обоев | Отдельный экран со старыми фонами | **Живая лента поверх рабочего стола** + свои фото + синхронизация с Recents |
+| Автообновления | Нет | **GitHub Releases** с проверкой подписи SHA-256 и окном «Что нового» |
+| Переключение на другой лаунчер | Через системную шторку / ADB | **В 1 клик из настроек** (без root) + ярлык возврата из любого лаунчера |
+| Безопасность для прошивки | — | Штатный `com.android.launcher8` **не удаляется** и всегда доступен для отката |
+
+---
+
+## Основные возможности
+
+- **Нативное окно PiP (`WINDOWING_MODE_MPIP`)**
+  - Живой запуск Яндекс Навигатора или любого другого выбранного приложения в рамке PiP с автозапуском при возврате на `HOME`.
+  - Настраиваемые слоты меню PiP (`Карта`, `Drive`, `LMT`, `DVR`, `PIP`).
+  - Нативный PiP камеры заднего хода (`com.syu.rearcamera`) прямо внутри окна с автоматическим скрытием под диалогами и App Drawer (без остановки записи).
+- **Медиа, радио и Bluetooth**
+  - Карточка музыки с HQ-обложками, адаптивной подсветкой, живым таймером, интерактивной **перемоткой касанием/сдвигом**, морфингом кнопки Play/Pause и волнистым M3-индикатором прогресса.
+  - Переключение активного плеера прямо из виджета (`btnCloud`: Яндекс Музыка, Spotify, Poweramp, штатный плеер) без разворачивания на весь экран.
+  - **FM/AM-радио** (`sqlfmserver`) с подгрузкой названий и логотипов станций из `/storage/emulated/0/fmbd/`.
+  - **Онлайн-радио** (`com.syu.onlineradio`) с переключением `FM ↔ Online`.
+  - **Bluetooth-аудио** (Blink A2DP/AVRCP) с метаданными трека, именем телефона и прогрессом.
+  - Поддержка кнопок руля (**SWC**) и автопробуждение медиасессий после холодного старта.
+- **Информативная верхняя панель (`topBar`) и боковая панель**
+  - Выровненный со статус-баром ГУ блок громкости (тап по капсуле — Mute, тап по стрелке — штатный оверлей громкости `SystemUI`).
+  - Индикаторы: **напряжение АКБ** (с калибровкой `±0.1V`, по умолчанию `+0.4V`), **температура CPU**, **занятая RAM (%)**, **GPS** (активно/видно спутников), **Wi-Fi**, **VPN** (иконка ключа), **Bluetooth** и заряд BT-устройства.
+  - Каждый индикатор отключается в настройках — отключённые датчики полностью останавливают опрос и подписки.
+  - В левой панели — часы, крупный уровень и тип сотовой сети (`2G`/`3G`/`4G`/`5G`), быстрый доступ к приложениям, настройкам, меню PiP и навигатору.
+- **Интерфейс, обои и док**
+  - Динамическая тёмная тема Material 3 Expressive по доминантному цвету обоев и отдельный акцент под обложку трека/логотип радиостанции.
+  - Опциональная единая подложка иконок на главном экране.
+  - Настраиваемый док приложений (добавление, удаление, замена, перемещение, экспорт/сброс в настройках).
+  - Нижняя лента обоев с поддержкой пользовательских изображений и синхронизацией системного фона (корректное отображение в меню недавних приложений).
+  - Статичное обучение при первом запуске (подсказка о долгом нажатии на кнопку настроек).
+- **Обновления и переключение лаунчера**
+  - Встроенное автообновление из **GitHub Releases** (проверка раз в 12 часов и вручную в настройках, проверка `packageName` и SHA-256 подписи APK).
+  - Компактное окно **«Что нового»** при первом запуске после обновления (показывается поверх PiP; на чистой установке не мешает обучению).
+  - Переключение домашнего экрана на любой установленный лаунчер без root прямо из настроек и ярлык возврата `SwitchLauncherActivity`.
+- **Автоматическая адаптация под экраны**
+  - На `2000×1200` работает без масштабирования (fast-path, 0% накладных расходов).
+  - На `1280×720` (и других меньших ландшафтных панелях) пропорционально масштабирует вёрстку, шрифты, иконки и геометрию PiP **один раз при запуске** — без нагрузки на GPU/композитор.
+
+---
 
 ## Демо и скриншоты
 
@@ -28,7 +85,7 @@
 
 ![Главный экран open-fyt-launcher с PiP-навигатором, обложкой трека и FM-радио](docs/screenshots/home-pip-navi.png)
 
-*Снято на реальном ГУ Teyes CC3 (`2000×1200@160`), сборка `v10 (0.6.2)`: главный экран с живым PiP-окном Яндекс Навигатора, карточкой музыки с округлёнными углами и Material 3 прогрессом, FM-радио с логотипом станции, доком приложений и верхней панелью статуса (`14.0V`, RAM `%`, температура CPU, GPS, Wi-Fi, VPN, громкость).*
+*Главный экран на реальном ГУ Teyes CC3 (`2000×1200@160`): живое PiP-окно Яндекс Навигатора, карточка музыки с округлёнными углами и волнистым Material 3 прогрессом, FM-радио с логотипом станции, док приложений и верхняя панель статуса (`14.0V`, RAM `%`, температура CPU, GPS, Wi-Fi, VPN, громкость).*
 
 | Список приложений (7 колонок + поиск) | Выбор обоев (живая лента поверх рабочего стола) |
 |---|---|
@@ -42,158 +99,148 @@
 
 *Обучение при первом запуске: статичная подсветка кнопки настроек слева с подсказкой о долгом нажатии.*
 
-## Релизы и APK
+---
 
-Готовые подписанные release APK и recovery-архив публикуются в разделе **[GitHub Releases](https://github.com/shlyahten/open-fyt-launcher/releases)** (в сам git-репозиторий `.apk` и `.zip` не коммитятся).
-Установка на ГУ без root/Magisk через `lsec6315update`: [`dist/recovery-installer/README_INSTALL.md`](dist/recovery-installer/README_INSTALL.md).
+## Поддерживаемые платформы и требования
 
-- Подпись: AOSP platform key (`SHA-256: c8a2e9bccf597c2fb6dc66bee293fc13f2fc47ec77bc6b2b0d52c11f51192ab8`), требуется `android:sharedUserId="android.uid.system"`.
-- После установки поверх системного раздела обязательно вернуть HOME и системный whitelist:
-  ```bash
-  adb shell cmd package set-home-activity com.android.launcher9/.LauncherActivity
-  adb shell su -c "setprop persist.lsec.launcher com.android.launcher9"
-  adb shell input keyevent 3
-  ```
+- **Платформы FYT (готовые загрузчики включены в универсальные ZIP):**
+  - `UIS7862 / UMS512` (`lsec6315update`) — проверено на живом Teyes CC3 (Android 10 / API 29)
+  - `UIS8581A / SC9863` (`lsec6316update`)
+  - `SC9853i` (`lsec6521update`)
+  - `SP7731E / UIS8141E` (`lsec6523update`)
+- **Экраны:** `2000×1200` (эталон) и `1280×720` (автоматическое масштабирование, один APK).
+- **Системная подпись:** APK подписан эталонным AOSP platform key (`SHA-256: c8a2e9bc…92ab8`) и использует `android:sharedUserId="android.uid.system"` (`uid=1000`). Если на конкретной прошивке вендор заменил ключ подписи, система не примет `sharedUserId="android.uid.system"`.
 
 ---
 
-## Стек и сборка (Windows, диск `D:`)
-- **UI:** Kotlin + XML (`ConstraintLayout`) + ViewBinding + Material 3, без Compose и Dagger/Hilt.
-- **SDK:** `compileSdk = 37`, `targetSdk = 34`, `minSdk = 24`. Целевое ГУ: `ums512_1h10_Natv` (UIS7862A), Android 10 (API 29), `2000×1200`, `density = 1.0` (`160 dpi`, вёрстка в `px`).
-- **Инструментарий:** Gradle **9.9.4**, AGP **9.5.3**, встроенный Kotlin **2.2.10**, JDK **25** (Android Studio JBR `25.0.4`, fallback `tools/jdk-21`), Java/Kotlin target **17**.
-- **Подпись:** `signingConfigs.platform` → `tools/aosp-keys/platform.p12` (AOSP platform key, SHA-256 `c8a2e9bccf597c2fb6dc66bee293fc13f2fc47ec77bc6b2b0d52c11f51192ab8`, совпадает с `com.android.launcher8`), в [`AndroidManifest.xml`](app/src/main/AndroidManifest.xml) задан `android:sharedUserId="android.uid.system"` (`uid=1000`).
+## Быстрая установка и удаление
 
-Сборку и проверки запускать только с локального диска `D:` (не из UNC-шары `Z:`):
+Все готовые файлы скачиваются со страницы **[GitHub Releases (latest)](https://github.com/shlyahten/open-fyt-launcher/releases/latest)**.
 
-```powershell
-Set-Location 'D:\Development\Android\Launcher\android-projects\my-android-app'
-.\check.ps1                                        # clean + assembleDebug/Release + lintRelease + testDebugUnitTest + aapt2 + apksigner
-.\deploy.ps1                                       # debug -> emulator-5554
-.\deploy.ps1 -Serial 10.8.0.3:5555                 # debug -> ГУ + Magisk sync + persist.lsec.launcher + HOME
-.\deploy.ps1 -Build release -Serial 10.8.0.3:5555  # release (R8) -> ГУ
-.\hu-capture.ps1                                   # снятие логов, dumpsys и скриншота ГУ
+### Файлы в релизе
+
+| Файл | Назначение |
+|---|---|
+| `open-fyt-launcher-universal-install-vX.Y.Z.zip` | **Установка без root/Magisk** с FAT32-флешки (включает загрузчики `lsec6315/6316/6521/6523update`) |
+| `open-fyt-launcher-magisk-vX.Y.Z.zip` | **Установка модулем Magisk** (`id=teyes_launcher9`) |
+| `Launcher9-vX.Y.Z-release.apk` | Отдельный подписанный release APK (для обновления или установки через ADB) |
+| `open-fyt-launcher-universal-uninstall-vX.Y.Z.zip` | **Удаление и откат** без root/Magisk с FAT32-флешки (сразу с загрузчиками) |
+
+---
+
+### Способ 1. USB / Recovery без root (рекомендуемый)
+
+Подходит для большинства ГУ FYT **без root и Magisk**. Штатный `com.android.launcher8` **не удаляется**.
+
+1. Скачайте `open-fyt-launcher-universal-install-vX.Y.Z.zip` из [последнего релиза](https://github.com/shlyahten/open-fyt-launcher/releases/latest).
+2. Распакуйте **содержимое** архива в корень USB-флешки, отформатированной в **FAT32**.
+3. Отключите все остальные USB-устройства от магнитолы.
+4. Вставьте флешку в ГУ и дождитесь автоматической перезагрузки в режим обновления.
+5. После появления зелёной надписи **«Update success! Pls remove device»** подождите 5 секунд и вытащите флешку.
+6. После загрузки системы запустите ярлык **Launcher9** — он переключит домашний экран и `persist.lsec.launcher` на себя.
+
+> Лог установки сохраняется на флешке в файле `lsec_updatesh/install_launcher9.log`.
+
+---
+
+### Способ 2. Magisk-модуль
+
+Если на ГУ уже установлен Magisk:
+
+1. Скачайте `open-fyt-launcher-magisk-vX.Y.Z.zip` из [последнего релиза](https://github.com/shlyahten/open-fyt-launcher/releases/latest).
+2. Откройте **Magisk → Модули → Установить из хранилища** и выберите скачанный архив.
+3. Перезагрузите ГУ.
+4. Запустите ярлык **Launcher9**, чтобы назначить его домашним экраном.
+
+Модуль ставится в `/system/priv-app/Launcher9/`, добавляет белый список разрешений `privapp-permissions-com.android.launcher9.xml` и выставляет `persist.lsec.launcher = com.android.launcher9` через `service.sh`.
+
+---
+
+### Способ 3. Отдельный APK + ADB
+
+Если нужно обновить уже установленный Launcher9 или поставить его вручную через ADB:
+
+```bash
+adb install -r -t Launcher9-vX.Y.Z-release.apk
+adb shell pm grant com.android.launcher9 android.permission.ACCESS_FINE_LOCATION
+adb shell pm grant com.android.launcher9 android.permission.READ_PHONE_STATE
+adb shell cmd package set-home-activity com.android.launcher9/.LauncherActivity
+adb shell su -c "setprop persist.lsec.launcher com.android.launcher9"
+adb shell input keyevent 3
 ```
 
-> **Важно при запуске HOME на ГУ:** для возврата на рабочий стол использовать `input keyevent 3` (HOME), а **не** `am start -n ...` поверх активного HOME — `am start` создаёт второй экземпляр `LauncherActivity` и удваивает потребление RAM.
+> **Важно:** для возврата на рабочий стол через ADB используйте `input keyevent 3` (HOME), а не `am start -n ...` поверх активного HOME — `am start` создаёт второй экземпляр `LauncherActivity` и увеличивает потребление RAM.
 
 ---
 
-## Взаимодействие лаунчера с ГУ Teyes (сводка по итогам реверса и живой трассировки)
+### Удаление и откат на штатный лаунчер
 
-Подробные таблицы команд/колбэков AIDL — в [`../launcher-re/CONTRACTS_EXTENDED.md`](../launcher-re/CONTRACTS_EXTENDED.md) и [`../launcher-re/ANALYSIS.md`](../launcher-re/ANALYSIS.md). Ниже зафиксированы все механизмы взаимодействия прошивки с лаунчером, подтверждённые на ГУ `10.8.0.3:5555`.
+**Временный откат (без удаления Launcher9):**
+- Из настроек Launcher9: удерживайте кнопку настроек слева → **«Системный лаунчер» → «Переключить лаунчер»**.
+- Из шторки уведомлений ГУ: плитка **«Тема»** переключит `HOME` обратно на штатный лаунчер.
+- Вернуться обратно в любой момент можно тапом по ярлыку **Launcher9** в меню приложений.
 
-### 1. Системная среда, роль `HOME`, меню «Тема» в `SystemUI` и возврат в `Launcher9`
-- Прошивка требует `android:sharedUserId="android.uid.system"` + platform-подпись, иначе недоступны `MANAGE_ACTIVITY_STACKS`, `WRITE_SECURE_SETTINGS`, `MANAGE_ROLE_HOLDERS`, `SET_PREFERRED_APPLICATIONS` и прямые вызовы `ActivityManager`/`IActivityManager`.
-- Системный whitelist `ActiveServices.lsecStartAllow()` разрешает фоновые сервисы и `NotificationListenerService` пакету из property **`persist.lsec.launcher`** (`com.android.launcher9`).
-- Переключатель **«Тема»** находится в шторке `com.android.systemui` (`/fem/priv-app/SystemUI_2/SystemUI_2.apk`) как плитка **`shurtcut:theme`**: открывает жёсткий диалог `switch_theme_dialog2.xml` с 4 штатными вариантами (`gradientpurple`, `gradientblue`, `night_day`, `spro`), который переключает роль `android.app.role.HOME` обратно на системные лаунчеры (`launcher8`/`6`/`4`), делает `forceStop` конкурирующих процессов и перезапускает `SystemUI`.
-- Чтобы вернуться со стокового лаунчера обратно в `Launcher9` в 1 клик без ADB, в `AndroidManifest.xml` добавлен ярлык [`SwitchLauncherActivity`](app/src/main/java/com/android/launcher9/SwitchLauncherActivity.kt) (`ACTION_MAIN` / `CATEGORY_LAUNCHER`): он выставляет `persist.lsec.launcher = com.android.launcher9`, назначает `ROLE_HOME` через `RoleManager.addRoleHolderAsUser` (с fallback на `IPackageManager.setHomeActivity`) и запускает `LauncherActivity`. В собственном App Drawer `Launcher9` пакет скрывается.
+**Полное удаление без root/Magisk (с флешки):**
+1. Скачайте `open-fyt-launcher-universal-uninstall-vX.Y.Z.zip` из [последнего релиза](https://github.com/shlyahten/open-fyt-launcher/releases/latest).
+2. Распакуйте содержимое в корень FAT32-флешки и выполните те же шаги, что и при установке.
+3. После перезагрузки система вернётся к штатному лаунчеру, а `persist.lsec.launcher` восстановится на `com.android.launcher8`.
 
-### 2. Шина FYT AIDL (`com.syu.ms`)
-- Все хардварные модули работают через сервис **`com.syu.ms/app.ModuleService`** (`IRemoteModule` / `IModuleCallback`), бинд по action `.setPackage("com.syu.ms")`:
-  - `com.syu.ms.main` (index `0`) — активный источник `APP_ID` (`cmd 0`, `cb 0`).
-  - `com.syu.ms.radio` (index `1`) — FM/AM тюнер (`sqlfmserver` при `sys.fyt.radio_type=4`).
-  - `com.syu.ms.bt` (index `2`) — Bluetooth HFP + A2DP/AVRCP (Blink stack).
-  - `com.syu.ms.sound` (index `4`) — громкость MCU в шкале `0..36` и `mute`.
-  - `com.syu.ms.steer` (index `10`) — таблица резистивных кнопок руля (`/data/user/0/com.syu.ms/shared_prefs/Steer.xml`).
-- **Критично для AIDL:** класс `com.syu.ipc.IModuleCallback` из системного `/system/framework/framework.jar` (boot classpath) определяет единственный метод **`update(int, int[], float[], String[])`**. Реализация в APK и правила `proguard-rules.pro` обязаны сохранять точное имя и сигнатуру `update`.
+**Полное удаление через Magisk:** отключите или удалите модуль **Launcher9** в Magisk Manager и перезагрузите ГУ.
 
-### 3. PiP-окно (`WINDOWING_MODE_MPIP = 6`)
-- Кастомный патч `services.jar` направляет Activity в PiP-стек (`mWindowingMode=6`), только если:
-  1. вызывающий пакет начинается с **`com.android.launcher*`** (`com.android.launcher8`, `com.android.launcher9`);
-  2. задан целевой пакет в property **`persist.launcher.packagename`** (например `ru.yandex.yandexnavi`);
-  3. задана геометрия **`sys.lsec.pip_rect="822 126 1966 814"`** (`1144×688 px`, соответствует `iv_pip_temp` / `pipContainer`);
-  4. `Intent` содержит extra **`force_pip=true`** (`ActivityTaskManager` логирует `forcePip true`).
-- Управление видимостью стека выполняется через скрытые методы `ActivityManager` / `IActivityManager`: **`setPinnedStackVisible(boolean)`** / **`setMpipVisible(boolean)`** (на холодном старте нельзя доверять `isStackVisible()`, так как система может считать пустой стек «видимым»; автозапуск PiP откладывается после layout ~400 мс).
-- Прошивочные broadcast-ы PiP (**`com.lsec.pipdie`**, **`com.lsec.tyz.action.voice.launcher.nextpip`**, **`...fullscreen`**) на Android 10 не доставляются в manifest-ресивер — регистрируются динамически в `App.onCreate()` с `RECEIVER_EXPORTED` (один раз на процесс).
-- **Поведение камеры в PiP (сток):** в `launcher8` переключение из камеры (`com.syu.rearcamera/com.syu.fourcamera.act.ActFourCamera`) обратно в навигатор сопровождается `WindowUtil.removePip` + `forceStopPackage("com.syu.rearcamera")` перед запуском `NavigatorActivity` с `force_pip=true`.
-
-### 4. FM/AM-радио (`sqlfmserver`) и логотипы станций
-- На текущем ГУ `sys.fyt.radio_type = 4` (драйвер `sqlfmserver`).
-- **Остановка радио:** `com.syu.ms.radio cmd 25` (`[0]`/`[2]`) на `sqlfmserver` **не** выключает звук самостоятельно; реальное `sqlfm : powerDown` и `closeDev` происходят только при сбросе источника **`MAIN cmd 0 [0]`** (`APP_ID_NULL = 0`).
-- **Названия и логотипы станций:** хранятся не только в `content://com.syu.radio/station`, но и в локальном каталоге **`/storage/emulated/0/fmbd/fmbd.txt`** (формат записей `<id>,<city>,<url>,<name>,<freq>|...`) + растровые иконки **`<id>.bmp`** (например `99.bmp` для `101.40` Эльдорадио).
-- Открытие карточки FM в стоке запускает `com.syu.radio/.Launch -> .act.ActRadio`.
-
-### 5. Онлайн-радио (`com.syu.onlineradio`)
-- Взаимодействие идёт через broadcast-ы с `setPackage("com.syu.onlineradio")`:
-  - входящие (`EXPORTED` в `App.onCreate()`): **`com.syu.onlineradio.data`** (фактические extras на ГУ: **`name`**, **`logo`** CDN PNG + fallback ключи) и **`com.syu.onlineradio.message`** (extra **`message`**: **`PlayStart`**, **`PlayEnd`**, `Pause`…);
-  - управляющие: `com.syu.onlineradio.prev`, `com.syu.onlineradio.playpause`, `com.syu.onlineradio.next`.
-- **Важный системный конфликт:** UI `com.syu.onlineradio/.MainActivity` держит сервис `fmbd.FmbdService`. При включении FM-радио (`APP_ID=1`) **`com.syu.ms` принудительно завершает `com.syu.onlineradio`** (`Force stopping com.syu.onlineradio`). Поэтому после работы FM-радио broadcast-ы в `com.syu.onlineradio` не оживят плеер без повторного запуска `com.syu.onlineradio/.MainActivity`.
-
-### 6. Bluetooth-аудио (`com.syu.ms.bt`, стек Blink)
-- Проверенные на живом подключении (`Redmi Turbo 3`) индексы `register(cb, code, 1)` (в ранней реверс-таблице были перепутаны):
-  - `0` → `String` название трека (`title`);
-  - `1` → `String` исполнитель (`artist`);
-  - `2` → `Int` длительность трека **в миллисекундах**;
-  - `6` → `String` MAC удалённого телефона;
-  - `7` → `String` имя телефона (`deviceName`);
-  - `13` → `Int` статус воспроизведения A2DP;
-  - `28` → `Int` текущая позиция трека **в миллисекундах** (`20` / `21` — fallback длительности в сек / остаток в мс; `34` — состояние A2DP).
-- Команды транспорта: `cmd 0` (play/pause), `cmd 1` (next), `cmd 2` (prev). При управлении BT источником выставляется `MAIN APP_ID = 3`.
-
-### 7. Музыкальная карточка, уведомления и ретрансляция в `SystemUI`
-- **Две шины метаданных:**
-  1. **Шина `com.fyt.car.MusicService` (`MusicReceiverService`):** сторонний системный агрегатор **`ru.fytmods.widgetupdater`** (подписан **не** platform-ключом!) вызывает `startService` с actions `com.fyt.launcher.music`, `com.fyt.launcher.spotify.music`, `com.fyt.launcher.spotify.musicPkg` (`play_state`, `title`, `play_artist`, `play_album`, `play_cur`, `play_total`, `play_path`), а `SystemUI`/FYT шлёт статусы `com.fyt.launcher.systemui.{signal,weather,wifi,bt,bt.battery}`. Сервис в манифесте обязан быть **`exported="true"` без `signature`-permission** (иначе `SecurityException`), защищаясь белым списком actions, и обязан ретранслировать полученные `Intent` в `com.android.systemui` (`sendBroadcast(...).setPackage("com.android.systemui")`).
-  2. **`NotificationListenerService` + `MediaSessionManager` (`LauncherNotificationListener`):** для прямой работы с `Spotify`, `Яндекс.Музыкой`, `Poweramp` и др. `NlsActivator` записывает `pkg/cls` в `Settings.Secure.ENABLED_NOTIFICATION_LISTENERS` **строго без суффикса `:0`**. Картинка `Notification.EXTRA_LARGE_ICON` может приходить и как `Bitmap`, и как `Icon`. Для Poweramp дополнительно слушается `com.maxmpz.audioplayer.TRACK_CHANGED`.
-- Поддерживается интерактивная scrubbing-перемотка прогресса (`musicProgress`) и cold-boot пробуждение медиасессий плееров через `MediaWakeHelper` (`MediaBrowser` / `MEDIA_BUTTON`).
-- При запуске FM-радио аудиофокус/источник останавливает фоновое воспроизведение музыкальных плееров; при управлении музыкой лаунчер переводит `APP_ID` с `RADIO` (1) на `MEDIA_USB1` (8) и шлёт `KeyEvent.KEYCODE_MEDIA_*` через `AudioManager.dispatchMediaKeyEvent`.
-
-### 8. Громкость и кнопки руля (`SWC`)
-- **Громкость, топ-бар и боковая панель:** на штатном `launcher8` иконка громкости/стрелка в статус-баре вызывает `Launcher.onClick` → broadcast `"com.syu.showvoldialog"` в `com.android.systemui` (системный оверлей громкости `(1800,90)(224x640)`, `ty=SYSTEM_ERROR`) и изменяет `AudioService` / `com.syu.ms.sound` (`0..36`, mute `cb 13`). Также система рассылает `com.syu.voldialogshow`. В `Launcher9` правый верхний блок (`topBar`, высота `100px`, дата `32px`, капсула громкости с контурным динамиком и кружком `54×54px`) выровнен 1-в-1 со статус-баром ГУ (`status_bar_tzy_h.xml`); тап по пилюле (`btnVolumeMute`) переключает Mute, а тап по стрелке (`tvVolumeArrow`) или долгий тап вызывает `"com.syu.showvoldialog"`. Дополнительно в `topBar` отображаются индикаторы Wi-Fi, VPN и числа спутников GPS (`GnssStatus`), а в левой боковой панели — крупный уровень сигнала и тип сотовой сети (`2G`/`3G`/`4G`/`5G`); все слушатели привязаны к `onStart()`/`onStop()` с Binder-опросами вне Main-потока.
-- **Кнопки руля (`SWC`):** резистивные кнопки настраиваются системной утилитой «Обучение руля» в `/data/user/0/com.syu.ms/shared_prefs/Steer.xml` (на данном ГУ: `"63":87` Next, `"64":88` Prev, `"65":85` Play/Pause).
-  - **Аппаратная особенность прошивки:** при активном FM-радио (`APP_ID=1`) модуль `com.syu.ms` (`Ld/a;.h`) перехватывает `keyCode = 85` внутри себя как `84 → Radio.search(2)` (**seek**, автопоиск следующей станции) и **не доставляет** `KEYCODE_MEDIA_PLAY_PAUSE` лаунчеру. Это одинаково воспроизводится на стоковом `launcher8` и на `Launcher9`. Стрелки `87`/`88` переключают пресеты/станции штатно.
-
-### 9. Док, App Drawer, Настройки и Обои
-- **Настройки ГУ:** иконка шестерёнки запускает `com.syu.settings/.MainActivity` (перенаправляется в `.set.act.ActSet`).
-- **Док:** в `launcher8` редактируется системным overlay-диалогом (`Sys2008`, `ChangeDefApp`) в JSON-преф `launcherdefAppKey`; drawer — `AppsCustomizePagedView` (`3×4` + DVR/PiP иконки).
-- **Обои:** в `launcher8` долгий тап меняет встроенный градиентный фон (ключ `gradientpurple` в `com.android.launcher8.prefs.xml`), не трогая системные живые обои Android.
+**Быстрый откат через ADB:**
+```bash
+adb shell cmd package set-home-activity com.android.launcher8/.Launcher
+adb shell su -c "setprop persist.lsec.launcher com.android.launcher8"
+adb shell input keyevent 3
+```
 
 ---
 
-## Сверка паритета `Launcher9` ↔ штатный `launcher8`
+## Частые вопросы и особенности
 
-Проверка проведена по исходникам [`com.android.launcher9`](app/src/main/java/com/android/launcher9) (14.12.2026) и живым замерам на ГУ `session3`:
-
-| Область | Реализация в `Launcher9` | Статус паритета и отличия |
-|---|---|---|
-| Пакет, подпись, UID, `persist.lsec.launcher`, возврат на `HOME` | `com.android.launcher9`, `platform.p12`, `uid=1000`, DPI `1.0` + `SwitchLauncherActivity` (`ROLE_HOME` + `persist.lsec.launcher`) | **Полный паритет** (`MpipController`, `SwitchLauncherActivity`, `AndroidManifest.xml`, `deploy.ps1`) |
-| `WINDOWING_MODE_MPIP` (`map`/`navi`/автостарт/`nextpip`/`fullscreen`) | `MpipController` + `PipUiDelegate` + `App.onCreate()` + `PixelCopy` в `ivPipTemp` | **Аналогично** (добавлена защита холодного старта 400 мс и `AUTO_PIP_RETRY_MS`) |
-| PiP-слот камеры (`com.syu.rearcamera`) | `PipSlots.Slot.DVR` + `MpipController.setCameraPipVisible()` через нативный broadcast `FOURCAMERA_REAR_BROADCAST_RECV` (`KEY_TYPE=10000`, `SHOW=true/false`, `POS_X/Y/W/H` в `BOTTOM\|LEFT`, `KEY_TYPE=10002` для fullscreen) | **Полный паритет в `0.6.1`:** чистое видео с камеры + спидометр + `⤢` прямо в рамке PiP `[822,126][1966,814]`, автоскрытие под диалогами/drawer/при уходе с HOME без убийства записи |
-| FM/AM-радио (`sqlfmserver`, стоп, логотипы `fmbd`, кэш станции) | `RadioController` + `RadioLogoRepository` + `RadioCardsDelegate.toggleRadioSource()` (`APP_ID -> 0`) | **Подтверждено на ГУ** (`sqlfm: powerDown`, `Эльдорадио 101.40`, `Авторадио 88.40`) |
-| Онлайн-радио (`com.syu.onlineradio`) | `OnlineRadioController` + `cardRadioOnline` (`FM ↔ Online`) + проверка `isServiceAlive()` | **Подтверждено на ГУ** |
-| Bluetooth-аудио (`rl_btav` / `cardBtAv`) | `BtController` + `BtAudioCardDelegate` + управление `cmd 0..2`, `APP_ID=3` | **Подтверждено на ГУ** (`Redmi Turbo 3`) |
-| Музыка (`rl_music` / `MusicService` / `NLS` / `SystemUI` relay) | `btnCloud` → переключение плеера в виджете через `MediaSessionManager` / `MEDIA_BUTTON`, таймер прогресса `effectivePositionMs`, scrubbing-перемотка (`musicProgress`), cold-boot пробуждение через `MediaWakeHelper` (`MediaBrowser`), HQ-обложки (`MediaMetadata` `ALBUM_ART` / `ALBUM_ART_URI` / `spotify:image:` + iTunes HD fallback без перезаписи более мелкой Notification-иконкой) | **Обновлено в `0.6.1`:** переключение без открытия плеера во весь экран, тикер времени и scrubbing без `widgetupdater`, пробуждение сессий после холодного старта |
-| Громкость, Mute и правый статус-бар | `SoundController` (`0..36`, cb `13`, Mute через `cmd 0 [-3/-4/-5]`) + `TopBarDelegate` + `topBar` (`100px`) 1-в-1 с `status_bar_tzy_h.xml` + индикаторы Wi-Fi, VPN, GPS (`GnssStatus`) и сотовой сети в боковой панели | **Полный паритет:** тап по пилюле переключает Mute (`cmd 0 [-3/-4/-5]`), стрелка `⌄` открывает штатный оверлей `com.android.systemui` через `"com.syu.showvoldialog"` (`(1800,90)(224×640)`), живые индикаторы сети/VPN/GPS с жизненным циклом `onStart()`/`onStop()` |
-| Кнопки руля `SWC` | `MediaCardsDelegate.handleSwcKey()` + `LauncherActivity.dispatchKeyEvent()` | **Аналогично:** перехват `85` в `seek` при FM делает сам `com.syu.ms` (одинаково со стоком), `87`/`88` и `ONLINE_RADIO` поддержаны |
-| Настройки ГУ | `DockDrawerDelegate`: тап → `com.syu.settings`, долгий тап → `Launcher9` `SettingsActivity` | **Полный паритет** + свои настройки PiP/дока |
-| Док и Все приложения | `DockPrefs` (добавление/удаление/замена/перемещение/PiP) + 7-колоночный `AppDrawerAdapter` с поиском (собственный `pkg` скрыт) | **Улучшено относительно стока** (вместо 3×4 drawer и системного `Sys2008` `ChangeDefApp`); ярлык `SwitchLauncherActivity` виден сторонним лаунчерам |
-| Обои и подавление PiP под оверлеями | `WallpaperStore` + нижняя горизонтальная лента `wallpaperPanel` (в стиле Android picker) + `UiUtils.showDialogSafely()` (`hidePipForModal`/`restorePipAfterModal`) | **Обновлено в `0.6.0`:** живая лента обоев без перекрытия окном PiP; PiP автоматически скрывается под любыми диалогами и пикером |
+- **Как открыть настройки самого Launcher9?**
+  **Удерживайте** кнопку с шестерёнкой слева (короткое нажатие открывает системные настройки магнитолы).
+- **Почему при активном FM-радио кнопка Play/Pause на руле переключает станцию?**
+  Это аппаратная особенность прошивки `com.syu.ms`: при `APP_ID=1` (радио) модуль перехватывает `keyCode = 85` внутри себя и запускает автопоиск следующей станции (`seek`). Аналогично работает и на штатном `launcher8`. Стрелки `Prev`/`Next` работают штатно.
+- **Почему не показалось окно «Что нового» при первой установке?**
+  Окно changelog появляется только **после обновления** со старой версии на новую. На чистой установке показывается только обучение.
+- **Нужен ли отдельный APK для `1280×720`?**
+  Нет, используется один и тот же APK — пропорции подстраиваются автоматически при первом запуске на устройстве.
+- **Можно ли удалять штатный `com.android.launcher8`?**
+  Нет, категорически не рекомендуется — это гарантированный безопасный откат при любых экспериментах.
 
 ---
 
-## Архитектура `Launcher9`
+<details>
+<summary><b>Технические детали и архитектура (для разработчиков)</b></summary>
+
+### Системные контракты FYT / Teyes (Android 10 / API 29)
+- **Пакет и права:** `applicationId = "com.android.launcher9"`, префикс `com.android.launcher*` обязателен для маршрутизации `WINDOWING_MODE_MPIP` (`mode=6`) в `services.jar`. Подпись `AOSP platform key` (`app/signing/platform.p12`) + `android:sharedUserId="android.uid.system"` (`uid=1000`) + `privapp-permissions-com.android.launcher9.xml`. Для обхода `ActiveServices.lsecStartAllow()` требуется `persist.lsec.launcher = com.android.launcher9`.
+- **Шина `com.syu.ms` (AIDL):** сервис `com.syu.ms/app.ModuleService` (`main=0`, `radio=1`, `bt=2`, `sound=4`, `steer=10`). Класс `com.syu.ipc.IModuleCallback` из системного `framework.jar` требует точного имени метода **`update(int, int[], float[], String[])`** (защищено R8 keep-правилами).
+- **PiP (`WINDOWING_MODE_MPIP = 6`):** задаётся `persist.launcher.packagename`, `sys.lsec.pip_rect="822 126 1966 814"` (масштабируется через `UiScale.scaledPipRectString()`), extra `force_pip=true`. Видимость управляется скрытыми методами `setPinnedStackVisible` / `setMpipVisible`. Камера ЗХ (`com.syu.rearcamera`) встраивается через нативный broadcast `FOURCAMERA_REAR_BROADCAST_RECV`.
+- **FM-радио (`sqlfmserver`):** реальный `powerDown` происходит при сбросе `MAIN cmd 0 [0]` (`APP_ID_NULL`); названия и логотипы станций читаются из `/storage/emulated/0/fmbd/fmbd.txt` и `<id>.bmp`. При уходе с `RADIO` на сторонний плеер источник сбрасывается в `0`, чтобы `com.syu.ms` не запускал штатный `com.syu.music`.
+- **Онлайн-радио (`com.syu.onlineradio`):** broadcast-ы `com.syu.onlineradio.data` / `.message` (динамическая регистрация `EXPORTED` в `App.onCreate()`). При включении FM-радио `com.syu.ms` принудительно завершает `com.syu.onlineradio`.
+- **Bluetooth (`com.syu.ms.bt`, стек Blink):** коды `0` (title), `1` (artist), `2` (duration ms), `6` (MAC), `7` (deviceName), `13` (A2DP state), `28` (position ms); команды `cmd 0` (play/pause), `cmd 1` (next), `cmd 2` (prev), `MAIN APP_ID=3`.
+- **Музыка и уведомления:** `MusicReceiverService` (`com.fyt.car.MusicService`, `exported="true"` без `signature`-permission для совместимости с `ru.fytmods.widgetupdater`, ретранслирует в `com.android.systemui`) + `LauncherNotificationListener` (`ENABLED_NOTIFICATION_LISTENERS` строго без `:0`).
+- **Напряжение АКБ:** `FytMain.CB_VOLTAGE = 114` (сырое целое в десятых долях вольта, поправка калибровки по умолчанию `+0.4V`, как в `SystemUI_2`).
+- **Громкость и `topBar`:** шкала MCU `0..36`, Mute `cmd 0 [-3/-4/-5]`, оверлей громкости вызывается broadcast-ом `"com.syu.showvoldialog"` в `com.android.systemui`.
+- **Рендеринг `mdpi-compat` (`1dp = 1px`):** прошивка отдаёт `density = 1.0` (`160 dpi`). Размеры в XML задаются в `px`; `IconCache` загружает иконки через `getDrawableForDensity(..., DENSITY_XXXHIGH, null)`.
+
+### Архитектура модулей
 
 | Модуль | Назначение |
 |---|---|
-| `App.kt`, `ServiceLocator.kt` | Process-level регистрация динамических ресиверов (`PipCommandReceiver`, `com.syu.onlineradio.*`), удержание keep-alive `sqlfmserver` (`observeRadioKeepAlive`) при `APP_ID == RADIO` и синглтоны контроллеров (`IconCache`, `MpipController`, `RadioController`, `OnlineRadioController`, `SoundController`, `SourceController`, `BtController`) |
-| `LauncherActivity.kt`, `SwitchLauncherActivity.kt`, `PipUiDelegate.kt`, `DockDrawerDelegate.kt`, `WallpaperPickerDelegate.kt`, `TopBarDelegate.kt`, `UiUtils.kt` | Главный экран `2000×1200`, возврат `ROLE_HOME`, топ-бар и боковая панель статуса (Wi-Fi/VPN/GPS/сотовая сеть/громкость + `com.syu.showvoldialog`), док и 7-кол. App Drawer, лента обоев (`ListAdapter` + `DiffUtil`), PiP-слоты/`PixelCopy` и безопасные модальные диалоги (`WeakReference`-хуки для `LauncherActivity`) |
-| `MediaCardsDelegate.kt`, `BtAudioCardDelegate.kt`, `RadioCardsDelegate.kt`, `MediaWakeHelper.kt` | Координатор медиакарточек (музыка со scrubbing-перемоткой, выбор плеера, SWC), делегаты карточек Bluetooth A2DP и FM/Online-радио, cold-boot пробуждение медиасессий (`MediaBrowser`) |
-| `SettingsActivity.kt` | Настройки лаунчера: PiP-пакеты и слоты, автозапуск PiP, тематические иконки, экспорт/сброс дока |
-| `MpipController.kt`, `PipSlots.kt`, `PipEvents.kt`, `PipCommandReceiver.kt`, `BootReceiver.kt`, `SystemProps.kt` | `WINDOWING_MODE_MPIP` (`mode=6`, `[822,126][1966,814]`), нативный PiP камеры (`FOURCAMERA_REAR_BROADCAST_RECV`), мемоизированная рефлексия, автозапуск PiP (400 мс cold-start), `nextpip`, `fullscreen`, `pipdie` |
-| `FytModuleClient.kt`, `RadioController.kt`, `RadioLogoRepository.kt`, `OnlineRadioController.kt`, `SoundController.kt`, `SourceController.kt`, `BtController.kt`, `FytContracts.kt` | Синхронизированный AIDL-клиент (`IRemoteModule`/`IModuleCallback.update`, `unlinkToDeath`) и контроллеры радио (`fmbd` + `content://com.syu.radio/station`), звука `0..36`, MAIN `APP_ID`, BT A2DP и `OnlineRadio` на атомарном `MutableStateFlow.update` |
-| `MusicReceiverService.kt`, `LauncherNotificationListener.kt`, `ArtworkLoader.kt`, `MediaState.kt` | Шина `com.fyt.launcher.music` + ретрансляция в `SystemUI`, `MediaSession` через `NotificationListenerService` + `NlsActivator` (без `:0`), `LruCache` обложек `8 МБ` (`ARGB_8888`, `504×688`) |
-| `M3ThemeEngine.kt`, `WallpaperStore.kt`, `AppCatalogLoader.kt`, `DockPrefs.kt`, `AppDrawerAdapter.kt`, `IconCache.kt`, `SystemUiState.kt` | Динамическая тёмная палитра Material 3 (WCAG AA), обои (`ImageDecoder` `LOW_RAM` на API 28+, `applyAsync`, `trimMemory`), кэширующий IO-загрузчик каталога приложений (`PACKAGE_*` / `LOCALE_CHANGED`), док, адаптер App Drawer, `O(1)` кэш иконок `8 МБ` с дедупликацией декода |
+| `App.kt`, `ServiceLocator.kt` | Process-level ресиверы (`PipCommandReceiver`, `com.syu.onlineradio.*`), keep-alive `sqlfmserver` (`observeRadioKeepAlive`) и синглтоны контроллеров |
+| `LauncherActivity.kt`, `SwitchLauncherActivity.kt`, `HomeSwitcher.kt`, `PipUiDelegate.kt`, `DockDrawerDelegate.kt`, `WallpaperPickerDelegate.kt`, `TopBarDelegate.kt`, `UiUtils.kt` | Координатор главного экрана, смена `ROLE_HOME`, верхняя и боковая панели статуса, док, 7-колоночный App Drawer, живая лента обоев, PiP-слоты и безопасные модальные диалоги (`WeakReference`-хуки) |
+| `MediaCardsDelegate.kt`, `BtAudioCardDelegate.kt`, `RadioCardsDelegate.kt`, `MediaWakeHelper.kt` | Медиакарточки (музыка со scrubbing-перемоткой, выбор плеера, SWC), BT A2DP, FM/Online-радио и cold-boot пробуждение медиасессий |
+| `SettingsActivity.kt`, `AppUpdater.kt`, `ChangelogDialog.kt`, `SpotlightScrimView.kt` | Настройки PiP/дока/индикаторов, автообновление через GitHub Releases (SHA-256), окно changelog из `assets/changelog.txt` и обучение первого запуска |
+| `MpipController.kt`, `PipSlots.kt`, `PipEvents.kt`, `PipCommandReceiver.kt`, `BootReceiver.kt`, `SystemProps.kt` | Управление `WINDOWING_MODE_MPIP`, нативный PiP камеры, мемоизированная рефлексия и автозапуск |
+| `FytModuleClient.kt`, `RadioController.kt`, `RadioLogoRepository.kt`, `OnlineRadioController.kt`, `SoundController.kt`, `SourceController.kt`, `BtController.kt`, `FytContracts.kt` | Потокобезопасный AIDL-клиент (`unlinkToDeath`, `MutableStateFlow.update`) и контроллеры аппаратных модулей FYT |
+| `MusicReceiverService.kt`, `LauncherNotificationListener.kt`, `ArtworkLoader.kt`, `MediaState.kt` | Шина `com.fyt.launcher.music`, `MediaSession`/`NLS` и `LruCache` обложек (`8 МБ`) |
+| `M3ThemeEngine.kt`, `WallpaperStore.kt`, `UiScale.kt`, `AppCatalogLoader.kt`, `DockPrefs.kt`, `AppDrawerAdapter.kt`, `IconCache.kt`, `SystemUiState.kt` | Динамическая тема Material 3, обои (`ImageDecoder LOW_RAM` + `WallpaperManager` sync), масштабирование `1280×720`, кэши иконок (`8 МБ`) и каталога приложений |
 
----
+### Автоматическая публикация релизов (CI/CD)
+- **PR в `main`** (`.github/workflows/ci.yml`): проверяет `assembleDebug`, `lintRelease`, `testDebugUnitTest`, `assembleRelease` и сборку всех ZIP-артефактов.
+- **Push / merge в `main`** (`.github/workflows/release.yml`): автоматически поднимает версию по Conventional Commits (`BREAKING`/`!:` → major, `feat:` → minor, остальное → patch) и `versionCode + 1`, генерирует changelog для GitHub Release и `app/src/main/assets/changelog.txt`, собирает все 4 артефакта (`scripts/build-release-artifacts.sh`) с SHA-256 и публикует релиз.
 
-## Откат на штатный лаунчер
-```powershell
-adb -s 10.8.0.3:5555 shell cmd package set-home-activity com.android.launcher8/.Launcher
-adb -s 10.8.0.3:5555 shell su -c "setprop persist.lsec.launcher com.android.launcher8"
-adb -s 10.8.0.3:5555 shell input keyevent 3
-```
-Категорически запрещено удалять или отключать `com.android.launcher8`.
-
----
-
-## Статус сборки `v10 (0.6.2)` (29.12.2026)
-Исправлены чёрные уголки у музыкального виджета (`cornerRadius` на `musicScrim`), добавлены автообновление через GitHub Releases (`AppUpdater`), переключение `HOME`-лаунчера без root (`HomeSwitcher`), обучение при первом запуске (`SpotlightScrimView`), индикаторы напряжения АКБ (`CB_VOLTAGE=114`), температуры CPU и RAM (`%`) с отключаемыми переключателями в настройках, синхронизация системных обоев для Recents, масштабирование `UiScale` для `1280×720` и recovery-установщик для систем без root/Magisk. Проверено на ГУ `10.8.0.3:5555` (`35/35` JVM unit-тестов, `lintVitalRelease` OK, подпись AOSP platform key).
+</details>
