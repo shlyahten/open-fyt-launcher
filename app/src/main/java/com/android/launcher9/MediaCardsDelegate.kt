@@ -153,7 +153,7 @@ class MediaCardsDelegate(
 
     fun bind() {
         binding.cardMusic.clipToOutline = false
-        val cardRadius = context.resources.getDimension(R.dimen.corner_card)
+        val cardRadius = UiScale.dim(context, R.dimen.corner_card)
         binding.ivAlbum.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, outline: android.graphics.Outline) {
                 outline.setRoundRect(0, 0, view.width, view.height, cardRadius)

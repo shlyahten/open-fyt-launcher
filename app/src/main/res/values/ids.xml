@@ -2,4 +2,5 @@
 <resources>
     <item name="tag_morph_playing" type="id" />
     <item name="tag_morph_animator" type="id" />
+    <item name="tag_ui_scaled" type="id" />
 </resources>

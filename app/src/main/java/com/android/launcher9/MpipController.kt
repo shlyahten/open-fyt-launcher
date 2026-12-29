@@ -57,7 +57,7 @@ class MpipController(private val context: Context) {
         // В оригинале rect выставляется под плейсхолдер iv_pip_temp [822,130][1966,766]
         // (совпадает с dimens: pip_left/pip_top/pip_width/pip_height).
         if (getProperty(PROP_PIP_RECT, "").isEmpty()) {
-            setProperty(PROP_PIP_RECT, DEFAULT_RECT)
+            setProperty(PROP_PIP_RECT, UiScale.scaledPipRectString(context, 822, 126, 1966, 814))
         }
         // Не даём залипшему флагу embedded_window=true блокировать toggle-возврат по кнопке руля NAVI
         // (`com.syu.ms` проверяет getMpipVisible() || persist.launcher.embedded_window).

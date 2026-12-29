@@ -376,4 +376,62 @@
             app:icon="@drawable/ic_pip" />
     </LinearLayout>
 
+    <!-- Обучение при первом запуске: подсветка btnSettings -->
+    <FrameLayout
+        android:id="@+id/onboardingOverlay"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <com.android.launcher9.SpotlightScrimView
+            android:id="@+id/onboardingScrim"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardOnboarding"
+            style="@style/Widget.Launcher9.Card.High"
+            android:layout_width="560px"
+            android:layout_height="wrap_content"
+            android:clickable="true"
+            android:focusable="true"
+            app:cardElevation="12px">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="28px">
+
+                <TextView
+                    android:id="@+id/tvOnboardingTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/onboarding_settings_title"
+                    android:textAppearance="@style/TextAppearance.Launcher9.Title" />
+
+                <TextView
+                    android:id="@+id/tvOnboardingMessage"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12px"
+                    android:text="@string/onboarding_settings_message"
+                    android:textAppearance="@style/TextAppearance.Launcher9.Body.Secondary" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnOnboardingSkip"
+                    style="@style/Widget.Launcher9.Button.Tonal"
+                    android:layout_width="wrap_content"
+                    android:layout_height="64px"
+                    android:layout_gravity="end"
+                    android:layout_marginTop="20px"
+                    android:text="@string/onboarding_skip" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+    </FrameLayout>
+
 </androidx.constraintlayout.widget.ConstraintLayout>

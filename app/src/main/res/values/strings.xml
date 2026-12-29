@@ -85,6 +85,39 @@
     <string name="settings_dock">Закреплённые приложения дока</string>
     <string name="settings_export_dock">Экспорт конфигурации дока</string>
     <string name="settings_reset_dock">Сбросить док</string>
+    <string name="settings_updates_title">Обновления</string>
+    <string name="settings_auto_update">Автоматически проверять обновления</string>
+    <string name="settings_check_updates">Проверить обновления</string>
+    <string name="settings_checking_updates">Проверка обновлений…</string>
+    <string name="settings_update_current_version">Текущая версия: %1$s</string>
+    <string name="settings_update_available">Доступно обновление: %1$s</string>
+    <string name="settings_update_up_to_date">Установлена последняя версия (%1$s)</string>
+    <string name="settings_update_no_apk">В релизе %1$s нет APK-файла</string>
+    <string name="settings_update_error">Ошибка проверки: %1$s</string>
+
+    <string name="cancel">Отмена</string>
+    <string name="update_no_notes">Описание изменений отсутствует.</string>
+    <string name="update_available_title">Доступно обновление %1$s</string>
+    <string name="update_available_message">Новая версия: %1$s%2$s\n\n%3$s</string>
+    <string name="update_action_install">Установить</string>
+    <string name="update_action_later">Позже</string>
+    <string name="update_action_skip">Пропустить</string>
+    <string name="update_downloading_title">Загрузка %1$s</string>
+    <string name="update_error_fmt">Ошибка обновления: %1$s</string>
+
+    <string name="settings_launcher_title">Системный лаунчер</string>
+    <string name="settings_launcher_hint">Переключение домашнего экрана на один из установленных лаунчеров без root. Сам Launcher9 остаётся установленным.</string>
+    <string name="settings_switch_launcher">Переключить лаунчер</string>
+    <string name="settings_switch_launcher_choose">Выберите лаунчер</string>
+    <string name="settings_switch_launcher_confirm_title">Переключить на %1$s?</string>
+    <string name="settings_switch_launcher_confirm_msg">Пакет: %1$s\n\nДомашний экран и persist.lsec.launcher будут переключены на выбранный лаунчер.</string>
+    <string name="settings_switch_launcher_action">Переключить</string>
+    <string name="settings_switch_launcher_none">Другие лаунчеры не найдены</string>
+
+    <string name="onboarding_settings_title">Настройки Launcher9</string>
+    <string name="onboarding_settings_message">Удерживайте кнопку настроек слева, чтобы открыть меню настроек лаунчера. Короткое нажатие открывает системные настройки магнитолы.</string>
+    <string name="onboarding_settings_hold_hint">Удерживайте кнопку, чтобы открыть настройки лаунчера</string>
+    <string name="onboarding_skip">Пропустить</string>
 
     <!-- Content descriptions для векторных иконок (Material-стиль, без эмодзи). -->
     <string name="cd_apps">Приложения</string>

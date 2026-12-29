@@ -45,6 +45,8 @@ class DockDrawerDelegate(
     private val onRestorePipAfterModal: () -> Unit,
     private val onPickWallpaperImage: () -> Unit,
     private val onWallpaperChanged: () -> Unit,
+    private val onBeforeSettingsShortClick: () -> Boolean = { false },
+    private val onSettingsLongPress: () -> Unit = {},
 ) {
     private data class DockRenderKey(
         val packages: List<String>,
@@ -113,6 +115,7 @@ class DockDrawerDelegate(
             true
         }
         mainBinding.btnSettings.setOnClickListener {
+            if (onBeforeSettingsShortClick()) return@setOnClickListener
             UiUtils.openPackageOr(
                 context,
                 "com.syu.settings",
@@ -121,6 +124,7 @@ class DockDrawerDelegate(
             )
         }
         mainBinding.btnSettings.setOnLongClickListener {
+            onSettingsLongPress()
             onExternalLaunch()
             context.startActivity(Intent(context, SettingsActivity::class.java))
             true
@@ -197,11 +201,12 @@ class DockDrawerDelegate(
         palette: M3ColorPalette,
         themedIcons: Boolean,
     ) {
-        val iconPx = context.resources.getDimensionPixelSize(R.dimen.dock_icon_size)
+        val iconPx = UiScale.dimPx(context, R.dimen.dock_icon_size)
         val inflater = LayoutInflater.from(context)
         binding.appRow.removeAllViews()
         resolved.forEachIndexed { index, slot ->
             val item = inflater.inflate(R.layout.item_dock_app, binding.appRow, false)
+            UiScale.scaleViewTree(context, item)
             val icon = item.findViewById<ImageView>(R.id.ivDockIcon)
             val label = item.findViewById<TextView>(R.id.tvDockLabel)
             val launch = slot.launch
@@ -241,6 +246,7 @@ class DockDrawerDelegate(
         // Если пользователь убрал слоты из дока (меньше 5), показываем кнопку «+» для добавления.
         if (resolved.size < DockPrefs.DEFAULT.size) {
             val addItem = inflater.inflate(R.layout.item_dock_app, binding.appRow, false)
+            UiScale.scaleViewTree(context, addItem)
             val icon = addItem.findViewById<ImageView>(R.id.ivDockIcon)
             val label = addItem.findViewById<TextView>(R.id.tvDockLabel)
             bindDockAddAppearance(icon, label, palette)

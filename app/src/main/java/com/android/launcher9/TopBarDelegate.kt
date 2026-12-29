@@ -791,7 +791,7 @@ class TopBarDelegate(
             lastRailIconRes = snapshot.railIconRes
             val railDrawable = ContextCompat.getDrawable(context, snapshot.railIconRes)?.mutate()
             if (railDrawable != null) {
-                val sizePx = 40
+                val sizePx = UiScale.px(context, 40)
                 railDrawable.setBounds(0, 0, sizePx, sizePx)
                 mainBinding.tvSignal.setCompoundDrawablesRelative(railDrawable, null, null, null)
             }

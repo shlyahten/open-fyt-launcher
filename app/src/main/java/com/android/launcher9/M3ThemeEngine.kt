@@ -407,7 +407,7 @@ object M3ThemeEngine {
         icon.background = if (themed) {
             GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = 22f
+                cornerRadius = UiScale.pxF(icon.context, 22f)
                 setColor(palette.surfaceContainerHighest)
             }
         } else {
@@ -502,6 +502,11 @@ object M3ThemeEngine {
         tintSurfaceContainer(mainBinding.panelDrawer, palette.surfaceContainerAlpha)
         tintSurfaceContainer(mainBinding.overviewPanel, palette.surfaceContainerHighAlpha)
         tintSurfaceContainer(mainBinding.wallpaperPanel, palette.surfaceContainerHighAlpha)
+        mainBinding.cardOnboarding.setCardBackgroundColor(palette.surfaceContainerHigh)
+        mainBinding.cardOnboarding.strokeWidth = 0
+        mainBinding.tvOnboardingTitle.setTextColor(palette.onSurface)
+        mainBinding.tvOnboardingMessage.setTextColor(palette.onSurfaceVariant)
+        styleTonalTextButton(mainBinding.btnOnboardingSkip, palette)
         styleNeutralTonalIcon(mainBinding.btnDrawerClose, palette)
         mainBinding.tilDrawerSearch.boxBackgroundColor = palette.surfaceContainerHigh
         mainBinding.tilDrawerSearch.setStartIconTintList(ColorStateList.valueOf(palette.onSurfaceVariant))
@@ -533,7 +538,7 @@ object M3ThemeEngine {
         )
         launcherBinding.ivPipPlaceholderIcon.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 26f
+            cornerRadius = UiScale.pxF(launcherBinding.ivPipPlaceholderIcon.context, 26f)
             setColor(palette.secondaryContainer)
         }
         launcherBinding.ivPipPlaceholderIcon.imageTintList =
@@ -620,7 +625,9 @@ object M3ThemeEngine {
                 withColorAlpha(p.surfaceLowest, SCRIM_MID_ALPHA),
                 withColorAlpha(p.surfaceLowest, SCRIM_BOT_ALPHA)
             )
-        )
+        ).apply {
+            cornerRadius = UiScale.dim(launcherBinding.musicScrim.context, R.dimen.corner_card)
+        }
         launcherBinding.tvTrack.setTextColor(p.onSurface)
         launcherBinding.tvArtist.setTextColor(p.onSurfaceVariant)
         launcherBinding.tvPlayCur.setTextColor(p.onSurface)
@@ -641,16 +648,23 @@ object M3ThemeEngine {
         binding.tvSettingsTitle.setTextColor(palette.onSurface)
         listOf(
             binding.cardSettingsPipMain,
+            binding.cardSettingsTopBar,
             binding.cardSettingsPipSlots,
-            binding.cardSettingsDock
+            binding.cardSettingsDock,
+            binding.cardSettingsUpdates,
+            binding.cardSettingsLauncher
         ).forEach { card: MaterialCardView ->
             card.setCardBackgroundColor(palette.surfaceContainer)
             card.strokeWidth = 0
         }
         styleTonalTextButton(binding.btnPickPipMain, palette)
+        styleTonalTextButton(binding.btnVoltOffsetMinus, palette)
+        styleTonalTextButton(binding.btnVoltOffsetPlus, palette)
         stylePrimaryFilledTextButton(binding.btnApplyPip, palette)
         styleTonalTextButton(binding.btnDockExport, palette)
         styleTonalTextButton(binding.btnDockReset, palette)
+        styleTonalTextButton(binding.btnCheckUpdates, palette)
+        styleTonalTextButton(binding.btnSwitchLauncher, palette)
     }
 
     /**
@@ -663,7 +677,7 @@ object M3ThemeEngine {
         val sizePx = button.height.takeIf { it > 0 }
             ?: button.layoutParams?.height?.takeIf { it > 0 }
             ?: 104
-        val squircleRadius = button.resources.getDimensionPixelSize(R.dimen.corner_squircle)
+        val squircleRadius = UiScale.dimPx(button.context, R.dimen.corner_squircle)
         val targetRadius = if (playing) sizePx / 2 else squircleRadius
 
         if (prev == null || !button.isAttachedToWindow || button.height <= 0) {
@@ -702,9 +716,9 @@ object M3ThemeEngine {
      * смене `wavelengthDeterminate` или ширины, поэтому меняем также `wavelengthDeterminate`.
      */
     fun setWavePlaying(indicator: LinearProgressIndicator, playing: Boolean) {
-        val targetWavelength = if (playing) WAVY_LENGTH_PX else 0
-        val targetAmplitude = if (playing) WAVY_AMPLITUDE_PX else 0
-        val targetSpeed = if (playing) WAVY_SPEED_PX else 0
+        val targetWavelength = if (playing) UiScale.px(indicator.context, WAVY_LENGTH_PX).coerceAtLeast(8) else 0
+        val targetAmplitude = if (playing) UiScale.px(indicator.context, WAVY_AMPLITUDE_PX).coerceAtLeast(1) else 0
+        val targetSpeed = if (playing) UiScale.px(indicator.context, WAVY_SPEED_PX).coerceAtLeast(1) else 0
         var changed = false
         if (indicator.wavelengthDeterminate != targetWavelength ||
             indicator.wavelengthIndeterminate != targetWavelength
@@ -759,10 +773,10 @@ object M3ThemeEngine {
             btn.backgroundTintList = ColorStateList.valueOf(p.primary)
             btn.iconTint = ColorStateList.valueOf(p.onPrimary)
             btn.rippleColor = ColorStateList.valueOf(p.rippleOnPrimary)
-            btn.cornerRadius = 36
+            btn.cornerRadius = UiScale.px(btn.context, 36)
         } else {
             styleNeutralTonalIcon(btn, p)
-            btn.cornerRadius = 80
+            btn.cornerRadius = UiScale.px(btn.context, 80)
         }
     }
 

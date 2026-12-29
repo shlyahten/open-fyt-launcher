@@ -71,6 +71,7 @@ class AppDrawerAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         val view = LayoutInflater.from(parent.context)
             .inflate(R.layout.item_app_drawer, parent, false)
+        UiScale.scaleViewTree(parent.context, view)
         return Holder(view)
     }
 
@@ -95,7 +96,7 @@ class AppDrawerAdapter(
         }
         val context = holder.itemView.context
         holder.iconJob = scope.launch {
-            val sizePx = context.resources.getDimensionPixelSize(R.dimen.icon_size)
+            val sizePx = UiScale.dimPx(context, R.dimen.icon_size)
             val bitmap = ServiceLocator.icons.load(entry.pkg, sizePx)
             if (holder.icon.tag == entry.pkg && bitmap != null) {
                 holder.icon.setImageBitmap(bitmap)

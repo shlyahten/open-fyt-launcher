@@ -71,7 +71,7 @@ object UiUtils {
             dialog.window?.setBackgroundDrawable(
                 GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dialog.context.resources.getDimension(R.dimen.corner_card)
+                    cornerRadius = UiScale.dim(dialog.context, R.dimen.corner_card)
                     setColor(palette.surfaceContainerHigh)
                 }
             )

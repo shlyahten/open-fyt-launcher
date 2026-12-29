@@ -1,9 +1,18 @@
 # open-fyt-launcher — Launcher9 (аналог штатного лаунчера Teyes CC3 / FYT)
 
-Пакет: **`com.android.launcher9`** (`versionCode = 9`, `versionName = "0.6.1"`). Префикс `com.android.launcher*` обязателен для маршрутизации `WINDOWING_MODE_MPIP` в системном `services.jar` (см. [`../launcher-re/ANALYSIS.md`](../launcher-re/ANALYSIS.md) §3.2).
+Пакет: **`com.android.launcher9`** (`versionCode = 10`, `versionName = "0.6.2"`). Префикс `com.android.launcher*` обязателен для маршрутизации `WINDOWING_MODE_MPIP` в системном `services.jar` (см. [`../launcher-re/ANALYSIS.md`](../launcher-re/ANALYSIS.md) §3.2).
 
-## Текущий статус (23.12.2026)
-- Одноэкранная архитектура (`activity_main.xml` + `activity_launcher.xml`), 39 Kotlin-файлов в [`app/src/main/java/com/android/launcher9/`](app/src/main/java/com/android/launcher9), 2 AIDL-контракта (`com.syu.ipc`) и 33 JVM unit-теста ([`LauncherPureLogicTest.kt`](app/src/test/java/com/android/launcher9/LauncherPureLogicTest.kt) и [`LauncherRefactorTests.kt`](app/src/test/java/com/android/launcher9/LauncherRefactorTests.kt)).
+## Текущий статус (29.12.2026)
+- Одноэкранная архитектура (`activity_main.xml` + `activity_launcher.xml`), Kotlin + ViewBinding + Material 3, 2 AIDL-контракта (`com.syu.ipc`) и JVM unit-тесты (`LauncherPureLogicTest`, `LauncherRefactorTests`, `AppUpdaterTest`).
+- **Что нового в `v10 / 0.6.2`:**
+  - **Верхняя панель (`topBar`) и калибровка:** напряжение АКБ (`FytMain.CB_VOLTAGE = 114` с поправкой `±0.1V`, по умолчанию `+0.4V`), температура CPU (`/sys/class/thermal`), занятая RAM в `%` (`/proc/meminfo`), GPS (`GnssStatus`), Wi-Fi, VPN (иконка ключа), Bluetooth и заряд BT-устройства; каждый индикатор отключается в `SettingsActivity` (при отключении опрос/подписка не запускаются).
+  - **Автообновление через GitHub Releases ([`AppUpdater.kt`](app/src/main/java/com/android/launcher9/AppUpdater.kt)):** фоновая проверка раз в 12 ч (с задержкой 4 с при старте), переключатель и кнопка принудительной проверки в настройках, проверка `packageName` и SHA-256 подписи перед запуском системного установщика.
+  - **Переключение на другой лаунчер без root ([`HomeSwitcher.kt`](app/src/main/java/com/android/launcher9/HomeSwitcher.kt)):** кнопка «Переключить лаунчер» в настройках (динамический поиск `CATEGORY_HOME`, смена `persist.lsec.launcher` и `ROLE_HOME`).
+  - **Обучение при первом запуске ([`SpotlightScrimView.kt`](app/src/main/java/com/android/launcher9/SpotlightScrimView.kt)):** статичная подсветка кнопки настроек (без непрерывных анимаций) с подсказкой о долгом нажатии и кнопкой «Пропустить».
+  - **Адаптация под `1280×720` ([`UiScale.kt`](app/src/main/java/com/android/launcher9/UiScale.kt)):** пропорциональное масштабирование интерфейса на экранах меньше `1800×1000` (без накладных расходов на `2000×1200`).
+  - **Системные обои и недавние приложения:** `WallpaperStore.syncSystemWallpaperIfNeeded()` синхронизирует фон системы (`WallpaperManager`), чтобы в меню Recents отображались актуальные обои.
+  - **Исправление виджета музыки:** задан `cornerRadius` для динамического градиента `musicScrim` в `M3ThemeEngine.applyMusicAccent()` (убраны чёрные уголки), кнопки поправки напряжения `−`/`+` приведены к общей M3-теме.
+  - **Recovery-установщик без root/Magisk:** скрипты `lsec_updatesh` / `uninstall_lsec_updatesh` и инструкция [`dist/recovery-installer/README_INSTALL.md`](dist/recovery-installer/README_INSTALL.md).
 - **Выполнены Этапы A, B, C и пост-релизные доработки (`v9 / 0.6.1`):** отключены погода, голос (`VoiceController`/`top_ll_voice`), магазин тем, `ViewPager2`/`AppWidgetHost`, удалены неиспользуемые ресурсы; проведена живая сверка и приёмка на ГУ `10.8.0.3:5555` (стоковая карточка музыки с переключением плееров в виджете через `btnCloud`, тикер прогресса, HQ-обложки, FM-радио + `fmbd`, `OnlineRadio`, `BtController`, нативный PiP камеры ЗХ через `FOURCAMERA_REAR_BROADCAST_RECV`, лента обоев, Mute через `com.syu.ms.sound cmd 0`, правый топ-бар 1-в-1 со статус-баром + вызов оверлея `com.syu.showvoldialog`, а также ярлык возврата `SwitchLauncherActivity`).
 - **Развитие UI и рефакторинг под UIS7862A / Android 10 (23.12.2026):**
   - Динамическая тёмная тема Material 3 (`M3ThemeEngine`: генерация палитры с контрастом WCAG AA по доминантному цвету обоев/обложки без boxing-аллокаций `HashMap`, тематические монохромные иконки в доке и App Drawer, морфинг Play/Pause, scrubbing-перемотка прогресса).
@@ -13,23 +22,30 @@
   - Штатный `com.android.launcher8`: **141 200 КБ** (с 309 Views, `SwapPss 65 283 КБ`, см. `session3/stock_launcher8/l8_meminfo.txt`); базовый замер `session1` — 122 373 КБ.
   - `com.android.launcher9`: ~38.4–55.6 МБ (~147 Views, 1 Activity) в зависимости от активных карточек/обложек.
 
-## Скриншоты
+## Демо и скриншоты
+
+![Демо работы open-fyt-launcher](docs/screenshots/demo.gif)
 
 ![Главный экран open-fyt-launcher с PiP-навигатором, обложкой трека и FM-радио](docs/screenshots/home-pip-navi.png)
 
-*Снято на реальном ГУ Teyes CC3 (`2000×1200@160`), сборка `v9 (0.6.1)`: главный экран с живым PiP-окном Яндекс Навигатора, карточкой музыки с обложкой и Material 3 прогрессом, FM-радио с логотипом станции, доком приложений и верхней панелью статуса/громкости.*
+*Снято на реальном ГУ Teyes CC3 (`2000×1200@160`), сборка `v10 (0.6.2)`: главный экран с живым PiP-окном Яндекс Навигатора, карточкой музыки с округлёнными углами и Material 3 прогрессом, FM-радио с логотипом станции, доком приложений и верхней панелью статуса (`14.0V`, RAM `%`, температура CPU, GPS, Wi-Fi, VPN, громкость).*
 
 | Список приложений (7 колонок + поиск) | Выбор обоев (живая лента поверх рабочего стола) |
 |---|---|
 | ![Список приложений](docs/screenshots/app-drawer.png) | ![Выбор обоев](docs/screenshots/wallpaper-picker.png) |
 
-![Настройки Launcher9](docs/screenshots/settings.png)
+| Настройки: навигация и индикаторы топ-бара | Настройки: док, обновления и смена лаунчера |
+|---|---|
+| ![Настройки Launcher9](docs/screenshots/settings.png) | ![Обновления и системный лаунчер](docs/screenshots/settings-updates.png) |
 
-*Экран настроек `Launcher9`: выбор навигатора по умолчанию, автозапуск PiP, настройка пакетов слотов PiP (`map` / `drive` / `lmt` / `dvr`), экспорт и сброс дока.*
+![Подсказка при первом запуске](docs/screenshots/onboarding.png)
+
+*Обучение при первом запуске: статичная подсветка кнопки настроек слева с подсказкой о долгом нажатии.*
 
 ## Релизы и APK
 
-Готовые подписанные release APK публикуются в разделе **[GitHub Releases](https://github.com/shlyahten/open-fyt-launcher/releases)** (в сам git-репозиторий `.apk` не коммитятся).
+Готовые подписанные release APK и recovery-архив публикуются в разделе **[GitHub Releases](https://github.com/shlyahten/open-fyt-launcher/releases)** (в сам git-репозиторий `.apk` и `.zip` не коммитятся).
+Установка на ГУ без root/Magisk через `lsec6315update`: [`dist/recovery-installer/README_INSTALL.md`](dist/recovery-installer/README_INSTALL.md).
 
 - Подпись: AOSP platform key (`SHA-256: c8a2e9bccf597c2fb6dc66bee293fc13f2fc47ec77bc6b2b0d52c11f51192ab8`), требуется `android:sharedUserId="android.uid.system"`.
 - После установки поверх системного раздела обязательно вернуть HOME и системный whitelist:
@@ -179,5 +195,5 @@ adb -s 10.8.0.3:5555 shell input keyevent 3
 
 ---
 
-## Статус сборки `v9 (0.6.1)` (23.12.2026)
-Все основные функции и паритет со стоковым `launcher8` реализованы, выполнен комплексный аудит и рефакторинг под ограничения платформы UIS7862A / Android 10, всё проверено через `.\check.ps1` (`CHECK OK`, `lintRelease` 0 errors, `33/33` unit-тестов: 19 в `LauncherPureLogicTest` + 14 в `LauncherRefactorTests`, `apksigner verify` OK) и подтверждено вживую на ГУ `10.8.0.3:5555` (включая выравнивание правого топ-бара под `StatusBar`, `com.syu.showvoldialog` и переключение `ROLE_HOME` через `SwitchLauncherActivity`). При дальнейшей эксплуатации остаётся проверить отображение иконки `Launcher9` непосредственно в списке приложений стокового `launcher8` и поведение после полного ребута ГУ; при необходимости пересобрать архив `magisk-launcher9.zip` с финальным APK.
+## Статус сборки `v10 (0.6.2)` (29.12.2026)
+Исправлены чёрные уголки у музыкального виджета (`cornerRadius` на `musicScrim`), добавлены автообновление через GitHub Releases (`AppUpdater`), переключение `HOME`-лаунчера без root (`HomeSwitcher`), обучение при первом запуске (`SpotlightScrimView`), индикаторы напряжения АКБ (`CB_VOLTAGE=114`), температуры CPU и RAM (`%`) с отключаемыми переключателями в настройках, синхронизация системных обоев для Recents, масштабирование `UiScale` для `1280×720` и recovery-установщик для систем без root/Magisk. Проверено на ГУ `10.8.0.3:5555` (`35/35` JVM unit-тестов, `lintVitalRelease` OK, подпись AOSP platform key).

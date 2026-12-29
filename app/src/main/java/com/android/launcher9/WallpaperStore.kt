@@ -1,17 +1,21 @@
 package com.android.launcher9
 
+import android.app.WallpaperManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import android.view.View
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 
 /**
@@ -25,6 +29,7 @@ object WallpaperStore {
     private const val KEY_PRESET = "preset_id"
     private const val KEY_CUSTOM_SEED_RGB = "custom_seed_rgb"
     private const val KEY_CUSTOM_SEED_STAMP = "custom_seed_stamp"
+    private const val KEY_SYS_SYNC_KEY = "sys_wallpaper_sync_key"
     private const val MODE_PRESET = "preset"
     const val MODE_CUSTOM = "custom"
     private const val CUSTOM_FILE = "custom_wallpaper.jpg"
@@ -148,6 +153,7 @@ object WallpaperStore {
                         }
                 if (bmp != null && currentSelection(context) == MODE_CUSTOM) {
                     target.background = BitmapDrawable(context.resources, bmp)
+                    syncSystemWallpaperIfNeeded(context, "custom:${customFileStamp(file)}", file, null)
                     return
                 }
             }
@@ -155,6 +161,50 @@ object WallpaperStore {
         clearCustomCache()
         val preset = findPreset(prefs.getString(KEY_PRESET, PRESETS.first().id))
         target.background = makePresetDrawable(preset)
+        syncSystemWallpaperIfNeeded(context, "preset:${preset.id}", null, preset)
+    }
+
+    private suspend fun syncSystemWallpaperIfNeeded(
+        context: Context,
+        syncKey: String,
+        customFile: File?,
+        preset: Preset?,
+    ) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString(KEY_SYS_SYNC_KEY, null) == syncKey) return
+        val appCtx = context.applicationContext
+        val ok = withContext(Dispatchers.IO) {
+            runCatching {
+                val wm = WallpaperManager.getInstance(appCtx)
+                if (customFile != null) {
+                    FileInputStream(customFile).use { stream ->
+                        wm.setStream(stream, null, false, WallpaperManager.FLAG_SYSTEM)
+                    }
+                } else if (preset != null) {
+                    val dm = appCtx.resources.displayMetrics
+                    val wpW = maxOf(dm.widthPixels, dm.heightPixels).coerceIn(640, MAX_W)
+                    val wpH = minOf(dm.widthPixels, dm.heightPixels).coerceIn(480, MAX_H)
+                    val bmp = Bitmap.createBitmap(wpW, wpH, Bitmap.Config.ARGB_8888)
+                    try {
+                        val canvas = Canvas(bmp)
+                        val drawable = makePresetDrawable(preset)
+                        drawable.setBounds(0, 0, wpW, wpH)
+                        drawable.draw(canvas)
+                        wm.setBitmap(bmp, null, false, WallpaperManager.FLAG_SYSTEM)
+                    } finally {
+                        if (!bmp.isRecycled) bmp.recycle()
+                    }
+                } else {
+                    return@runCatching false
+                }
+                true
+            }.onFailure {
+                Log.w("WallpaperStore", "Failed to sync system wallpaper ($syncKey)", it)
+            }.getOrDefault(false)
+        }
+        if (ok) {
+            prefs.edit().putString(KEY_SYS_SYNC_KEY, syncKey).apply()
+        }
     }
 
     suspend fun importCustomImage(context: Context, uri: Uri): Boolean =

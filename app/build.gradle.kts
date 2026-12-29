@@ -10,8 +10,8 @@ android {
         applicationId = "com.android.launcher9"
         minSdk = 24
         targetSdk = 34
-        versionCode = 9
-        versionName = "0.6.1"
+        versionCode = 10
+        versionName = "0.6.2"
     }
 
     androidResources {

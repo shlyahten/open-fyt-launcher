@@ -9,6 +9,12 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.android.launcher9.databinding.ActivitySettingsBinding
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Настройки Launcher9 (Этап 12.2): PiP-пакеты по слотам, автозапуск PiP,
@@ -16,12 +22,14 @@ import com.android.launcher9.databinding.ActivitySettingsBinding
  */
 class SettingsActivity : AppCompatActivity() {
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var binding: ActivitySettingsBinding
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        UiScale.scaleViewTree(this, binding.root)
         ViewCompat.setOnApplyWindowInsetsListener(binding.settingsRoot) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
@@ -52,6 +60,8 @@ class SettingsActivity : AppCompatActivity() {
         bindTopBarToggle(binding.cbShowBt, KEY_TOPBAR_BT)
         bindTopBarToggle(binding.cbShowBtBattery, KEY_TOPBAR_BT_BATTERY)
         refreshDockLabel()
+        bindUpdatesSection()
+        bindSwitchLauncherSection()
 
         binding.btnPickPipMain.setOnClickListener {
             UiUtils.showAppPicker(this, getString(R.string.settings_pip_main)) { picked ->
@@ -109,6 +119,92 @@ class SettingsActivity : AppCompatActivity() {
             refreshDockLabel()
             toast("Док сброшен к стандартному набору")
         }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        scope.cancel()
+    }
+
+    private fun bindUpdatesSection() {
+        binding.tvUpdateStatus.text = getString(
+            R.string.settings_update_current_version,
+            AppUpdater.currentVersionName(this),
+        )
+        binding.cbAutoUpdate.isChecked = AppUpdater.isAutoUpdateEnabled(this)
+        binding.cbAutoUpdate.setOnCheckedChangeListener { _, isChecked ->
+            AppUpdater.setAutoUpdateEnabled(this, isChecked)
+        }
+        binding.btnCheckUpdates.setOnClickListener {
+            binding.btnCheckUpdates.isEnabled = false
+            binding.tvUpdateStatus.text = getString(R.string.settings_checking_updates)
+            scope.launch {
+                try {
+                    when (val result = AppUpdater.checkForUpdate(this@SettingsActivity, force = true)) {
+                        is AppUpdater.CheckResult.UpdateAvailable -> {
+                            binding.tvUpdateStatus.text = getString(
+                                R.string.settings_update_available,
+                                result.release.version,
+                            )
+                            AppUpdater.showUpdateDialog(this@SettingsActivity, scope, result.release)
+                        }
+                        is AppUpdater.CheckResult.UpToDate -> {
+                            binding.tvUpdateStatus.text = getString(
+                                R.string.settings_update_up_to_date,
+                                result.currentVersion,
+                            )
+                        }
+                        is AppUpdater.CheckResult.NoApkAsset -> {
+                            binding.tvUpdateStatus.text = getString(
+                                R.string.settings_update_no_apk,
+                                result.tagName,
+                            )
+                        }
+                        is AppUpdater.CheckResult.Error -> {
+                            binding.tvUpdateStatus.text = getString(
+                                R.string.settings_update_error,
+                                result.message,
+                            )
+                        }
+                    }
+                } finally {
+                    binding.btnCheckUpdates.isEnabled = true
+                }
+            }
+        }
+    }
+
+    private fun bindSwitchLauncherSection() {
+        binding.btnSwitchLauncher.setOnClickListener {
+            val apps = HomeSwitcher.listOtherHomeApps(this)
+            when {
+                apps.isEmpty() -> toast(getString(R.string.settings_switch_launcher_none))
+                apps.size == 1 -> confirmSwitchLauncher(apps[0])
+                else -> {
+                    val labels = apps.map { "${it.label}\n${it.component.packageName}" }.toTypedArray()
+                    val dialog = MaterialAlertDialogBuilder(this)
+                        .setTitle(R.string.settings_switch_launcher_choose)
+                        .setItems(labels) { _, which ->
+                            HomeSwitcher.switchToHome(this, apps[which].component) { finish() }
+                        }
+                        .setNegativeButton(R.string.cancel, null)
+                        .create()
+                    UiUtils.showDialogSafely(dialog)
+                }
+            }
+        }
+    }
+
+    private fun confirmSwitchLauncher(target: HomeSwitcher.HomeApp) {
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.settings_switch_launcher_confirm_title, target.label))
+            .setMessage(getString(R.string.settings_switch_launcher_confirm_msg, target.component.packageName))
+            .setPositiveButton(R.string.settings_switch_launcher_action) { _, _ ->
+                HomeSwitcher.switchToHome(this, target.component) { finish() }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+        UiUtils.showDialogSafely(dialog)
     }
 
     private fun applyUnifiedNavigationPackage(pkg: String) {

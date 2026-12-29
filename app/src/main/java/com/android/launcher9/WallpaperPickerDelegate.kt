@@ -45,6 +45,7 @@ class WallpaperPickerDelegate(
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
             val item = LayoutInflater.from(parent.context)
                 .inflate(R.layout.item_wallpaper_preset, parent, false)
+            UiScale.scaleViewTree(parent.context, item)
             return Holder(item)
         }
 

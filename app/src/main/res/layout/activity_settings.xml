@@ -392,6 +392,88 @@
                     </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
+
+            <!-- Группа 4: Обновления -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardSettingsUpdates"
+                style="@style/Widget.Launcher9.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20px">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="28px">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/settings_updates_title"
+                        android:textAppearance="@style/TextAppearance.Launcher9.Title" />
+
+                    <TextView
+                        android:id="@+id/tvUpdateStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12px"
+                        android:textAppearance="@style/TextAppearance.Launcher9.Body.Secondary" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/cbAutoUpdate"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16px"
+                        android:text="@string/settings_auto_update"
+                        android:textAppearance="@style/TextAppearance.Launcher9.Body" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCheckUpdates"
+                        style="@style/Widget.Launcher9.Button.Tonal"
+                        android:layout_width="match_parent"
+                        android:layout_height="68px"
+                        android:layout_marginTop="20px"
+                        android:text="@string/settings_check_updates" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Группа 5: Переключение на другой установленный лаунчер -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardSettingsLauncher"
+                style="@style/Widget.Launcher9.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20px">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="28px">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/settings_launcher_title"
+                        android:textAppearance="@style/TextAppearance.Launcher9.Title" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12px"
+                        android:text="@string/settings_launcher_hint"
+                        android:textAppearance="@style/TextAppearance.Launcher9.Body.Secondary" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSwitchLauncher"
+                        style="@style/Widget.Launcher9.Button.Tonal"
+                        android:layout_width="match_parent"
+                        android:layout_height="68px"
+                        android:layout_marginTop="20px"
+                        android:text="@string/settings_switch_launcher" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
     </ScrollView>
 </LinearLayout>

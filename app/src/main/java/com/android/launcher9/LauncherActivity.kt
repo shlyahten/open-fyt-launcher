@@ -1,10 +1,13 @@
 package com.android.launcher9
 
 import android.content.ComponentCallbacks2
+import android.content.Context
 import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
+import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -12,8 +15,10 @@ import com.android.launcher9.databinding.ActivityLauncherBinding
 import com.android.launcher9.databinding.ActivityMainBinding
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -33,6 +38,9 @@ class LauncherActivity : AppCompatActivity() {
     private lateinit var topBar: TopBarDelegate
 
     private var lastAppliedThemeKey: Pair<String, Boolean>? = null
+    private var autoUpdateJob: Job? = null
+    private var onboardingActive = false
+    private var onboardingHidingPip = false
 
     private val pickWallpaperLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -59,6 +67,7 @@ class LauncherActivity : AppCompatActivity() {
         }
         binding = ActivityLauncherBinding.inflate(layoutInflater)
         mainBinding.screenContainer.addView(binding.root)
+        UiScale.scaleViewTree(this, mainBinding.root)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         Log.i(
@@ -69,6 +78,7 @@ class LauncherActivity : AppCompatActivity() {
         )
 
         NlsActivator.ensure(this)
+        AppUpdater.cleanupOldApks(this)
 
         pipUi = PipUiDelegate(
             activity = this,
@@ -104,6 +114,17 @@ class LauncherActivity : AppCompatActivity() {
                 pickWallpaperLauncher.launch(arrayOf("image/*"))
             },
             onWallpaperChanged = { applyDynamicTheme(force = true) },
+            onBeforeSettingsShortClick = {
+                if (onboardingActive) {
+                    UiUtils.toast(this, getString(R.string.onboarding_settings_hold_hint))
+                    true
+                } else {
+                    false
+                }
+            },
+            onSettingsLongPress = {
+                if (onboardingActive) dismissSettingsOnboarding()
+            },
         )
         mediaCards = MediaCardsDelegate(
             context = this,
@@ -123,10 +144,12 @@ class LauncherActivity : AppCompatActivity() {
         mediaCards.bind()
         topBar.bind()
         applyDynamicTheme(force = true)
+        maybeShowSettingsOnboarding()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
+                    onboardingActive -> dismissSettingsOnboarding()
                     dockDrawer.isDrawerVisible() -> dockDrawer.hideDrawerPanel()
                     dockDrawer.isWallpaperPickerVisible() -> dockDrawer.hideWallpaperPicker()
                     dockDrawer.isOverviewVisible() -> dockDrawer.closeOverview()
@@ -134,6 +157,68 @@ class LauncherActivity : AppCompatActivity() {
                 }
             }
         })
+    }
+
+    private fun maybeShowSettingsOnboarding() {
+        val prefs = getSharedPreferences(ONBOARDING_PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_SETTINGS_ONBOARDING_DONE, false)) return
+
+        mainBinding.btnOnboardingSkip.setOnClickListener {
+            dismissSettingsOnboarding()
+        }
+        mainBinding.onboardingOverlay.setOnTouchListener { _, event ->
+            !mainBinding.onboardingScrim.isInsideTarget(event.x, event.y)
+        }
+        onboardingActive = true
+        if (!onboardingHidingPip) {
+            onboardingHidingPip = true
+            pipUi.hidePipForModal()
+        }
+        mainBinding.onboardingOverlay.visibility = View.INVISIBLE
+        mainBinding.onboardingOverlay.bringToFront()
+        mainBinding.onboardingOverlay.post {
+            if (isFinishing || isDestroyed || !onboardingActive) return@post
+            val overlayLoc = IntArray(2)
+            val btnLoc = IntArray(2)
+            mainBinding.onboardingOverlay.getLocationInWindow(overlayLoc)
+            mainBinding.btnSettings.getLocationInWindow(btnLoc)
+            val cx = (btnLoc[0] - overlayLoc[0]) + mainBinding.btnSettings.width / 2f
+            val cy = (btnLoc[1] - overlayLoc[1]) + mainBinding.btnSettings.height / 2f
+            val pad = UiScale.pxF(this, 12f)
+            val radius = maxOf(mainBinding.btnSettings.width, mainBinding.btnSettings.height) / 2f + pad
+            val palette = M3ThemeEngine.currentWallpaperPalette(this)
+            mainBinding.onboardingScrim.setTarget(cx, cy, radius, palette.primary)
+
+            val card = mainBinding.cardOnboarding
+            val lp = card.layoutParams as FrameLayout.LayoutParams
+            val gap = UiScale.px(this, 24)
+            val edgePad = UiScale.px(this, 24)
+            val leftMargin = (cx + radius + gap).toInt()
+            val cardHeight = card.height.takeIf { it > 0 } ?: UiScale.px(this, 240)
+            val maxTop = (mainBinding.onboardingOverlay.height - cardHeight - edgePad).coerceAtLeast(edgePad)
+            lp.marginStart = leftMargin
+            lp.topMargin = (cy - cardHeight / 2f).toInt().coerceIn(edgePad, maxTop)
+            card.layoutParams = lp
+            mainBinding.onboardingOverlay.visibility = View.VISIBLE
+        }
+    }
+
+    private fun dismissSettingsOnboarding() {
+        getSharedPreferences(ONBOARDING_PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_SETTINGS_ONBOARDING_DONE, true)
+            .apply()
+        onboardingActive = false
+        mainBinding.onboardingOverlay.visibility = View.GONE
+        mainBinding.onboardingOverlay.setOnTouchListener(null)
+        if (onboardingHidingPip) {
+            onboardingHidingPip = false
+            pipUi.restorePipAfterModal()
+        }
+    }
+
+    companion object {
+        private const val ONBOARDING_PREFS = "launcher9_onboarding"
+        private const val KEY_SETTINGS_ONBOARDING_DONE = "settings_longpress_done"
     }
 
     private fun currentWallpaperThemeKey(): String {
@@ -163,6 +248,15 @@ class LauncherActivity : AppCompatActivity() {
         super.onStart()
         topBar.onStart()
         mediaCards.onStart()
+        if (autoUpdateJob?.isActive != true && AppUpdater.shouldAutoCheck(this)) {
+            autoUpdateJob = scope.launch {
+                delay(4_000L)
+                val result = AppUpdater.checkForUpdate(this@LauncherActivity, force = false)
+                if (result is AppUpdater.CheckResult.UpdateAvailable) {
+                    AppUpdater.showUpdateDialog(this@LauncherActivity, scope, result.release)
+                }
+            }
+        }
     }
 
     override fun onResume() {
@@ -194,6 +288,8 @@ class LauncherActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        autoUpdateJob?.cancel()
+        autoUpdateJob = null
         topBar.onStop()
         mediaCards.onStop()
     }
