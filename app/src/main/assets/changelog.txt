@@ -1,3 +1,2 @@
-• bump GitHub Actions to checkout@v7, setup-java@v6, setup-gradle@v6
-• ensure gradlew and release scripts are executable
-• add automated release workflow, universal recovery install/uninstall zips, Magisk module, and changelog generation
+• guard archive.signingInfo behind API 28 check in AppUpdater
+• read APK signatures via GET_SIGNING_CERTIFICATES | GET_SIGNATURES on Android 10 (API 29)
