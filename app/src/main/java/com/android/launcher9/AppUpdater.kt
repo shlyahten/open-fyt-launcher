@@ -329,7 +329,7 @@ object AppUpdater {
         return runCatching {
             val pm = context.packageManager
             val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                PackageManager.GET_SIGNING_CERTIFICATES
+                PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
             } else {
                 PackageManager.GET_SIGNATURES
             }
@@ -339,11 +339,31 @@ object AppUpdater {
                 return@runCatching "Неверный пакет: ${archive.packageName}"
             }
             val installed = pm.getPackageInfo(context.packageName, flags)
-            val expectedDigests = extractCertDigests(installed)
-            val archiveDigests = extractCertDigests(archive)
-            if (expectedDigests.isEmpty() || archiveDigests.isEmpty() ||
-                expectedDigests.intersect(archiveDigests).isEmpty()
-            ) {
+            var expectedDigests = extractCertDigests(installed)
+            var archiveDigests = extractCertDigests(archive)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                if (expectedDigests.isEmpty()) {
+                    expectedDigests = extractCertDigests(
+                        pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+                    )
+                }
+                if (archiveDigests.isEmpty()) {
+                    val legacyArchive = pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNATURES)
+                    if (legacyArchive != null) {
+                        archiveDigests = extractCertDigests(legacyArchive)
+                    }
+                }
+            }
+            if (expectedDigests.isEmpty() || archiveDigests.isEmpty()) {
+                Log.w(
+                    TAG,
+                    "Signature unavailable: expected=${expectedDigests.size} archive=${archiveDigests.size} " +
+                        "archSI=${archive.signingInfo != null} archSigs=${archive.signatures?.size ?: -1}",
+                )
+                return@runCatching "Не удалось прочитать подпись APK"
+            }
+            if (expectedDigests.intersect(archiveDigests).isEmpty()) {
+                Log.w(TAG, "Signature mismatch: expected=$expectedDigests archive=$archiveDigests")
                 return@runCatching "Подпись APK не совпадает с установленным приложением"
             }
             null
@@ -355,16 +375,22 @@ object AppUpdater {
 
     @Suppress("DEPRECATION")
     private fun extractCertDigests(info: android.content.pm.PackageInfo): Set<String> {
-        val sigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val si = info.signingInfo ?: return emptySet()
-            if (si.hasMultipleSigners()) si.apkContentsSigners else si.signingCertificateHistory
-        } else {
-            info.signatures
-        } ?: return emptySet()
         val md = MessageDigest.getInstance("SHA-256")
-        return sigs.map { sig ->
-            md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
-        }.toSet()
+        val digests = LinkedHashSet<String>()
+        fun addAll(sigs: Array<android.content.pm.Signature>?) {
+            sigs?.forEach { sig ->
+                digests += md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val si = info.signingInfo
+            if (si != null) {
+                addAll(si.apkContentsSigners)
+                addAll(si.signingCertificateHistory)
+            }
+        }
+        addAll(info.signatures)
+        return digests
     }
 
     private fun launchInstaller(activity: AppCompatActivity, apkFile: File) {
