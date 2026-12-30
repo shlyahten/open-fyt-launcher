@@ -1,1 +1,1 @@
-• suppress auto-PiP while modal dialogs (changelog/onboarding/update) are open
+• install via PackageInstaller.Session (uid=1000) and hide surviving PiP behind modals
