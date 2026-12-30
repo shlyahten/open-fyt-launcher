@@ -355,10 +355,12 @@ object AppUpdater {
                 }
             }
             if (expectedDigests.isEmpty() || archiveDigests.isEmpty()) {
+                val hasSigningInfo = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+                    archive.signingInfo != null
                 Log.w(
                     TAG,
                     "Signature unavailable: expected=${expectedDigests.size} archive=${archiveDigests.size} " +
-                        "archSI=${archive.signingInfo != null} archSigs=${archive.signatures?.size ?: -1}",
+                        "archSI=$hasSigningInfo archSigs=${archive.signatures?.size ?: -1}",
                 )
                 return@runCatching "Не удалось прочитать подпись APK"
             }
