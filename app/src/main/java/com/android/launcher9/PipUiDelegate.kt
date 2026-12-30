@@ -119,13 +119,19 @@ class PipUiDelegate(
         }
         // Не синхронизируем pipStackVisible по isStackVisible(): после рестарта процесса
         // стек может считаться «видимым», но быть пустым.
-        if (pipStackVisible) {
+        if (pipStackVisible && modalHideDepth == 0) {
             restoreActivePipLayer()
         }
+        scheduleAutoPipIfAllowed()
+        updatePipLabel(ServiceLocator.pip.pipPackage())
+    }
+
+    private fun scheduleAutoPipIfAllowed() {
         val retryWindowExpired = lastAutoPipAt == 0L ||
             SystemClock.elapsedRealtime() - lastAutoPipAt > AUTO_PIP_RETRY_MS
         val autoPipAllowed = SettingsActivity.isAutoPipEnabled(activity) &&
             !pipStackVisible &&
+            modalHideDepth == 0 &&
             ServiceLocator.pip.isInstalled() &&
             retryWindowExpired
         if (autoPipAllowed && !autoPipPending) {
@@ -137,6 +143,7 @@ class PipUiDelegate(
                 autoPipPending = false
                 if (isActivityResumed && !activity.isFinishing && !activity.isDestroyed &&
                     !pipStackVisible &&
+                    modalHideDepth == 0 &&
                     SettingsActivity.isAutoPipEnabled(activity) &&
                     ServiceLocator.pip.isInstalled()
                 ) {
@@ -144,7 +151,6 @@ class PipUiDelegate(
                 }
             }
         }
-        updatePipLabel(ServiceLocator.pip.pipPackage())
     }
 
     fun onPause() {
@@ -193,6 +199,7 @@ class PipUiDelegate(
 
     /** Временно скрывает PiP-стек или оверлей камеры перед показом диалогов/пикеров. */
     fun hidePipForModal() {
+        cancelPendingPipJobs()
         if (modalHideDepth == 0 && pipStackVisible) {
             captureSnapshot()
             modalHidPip = hideActivePipLayer()
@@ -207,6 +214,8 @@ class PipUiDelegate(
             if (modalHidPip) {
                 modalHidPip = false
                 restoreActivePipLayer()
+            } else if (isActivityResumed && !pipStackVisible) {
+                scheduleAutoPipIfAllowed()
             }
         }
     }
