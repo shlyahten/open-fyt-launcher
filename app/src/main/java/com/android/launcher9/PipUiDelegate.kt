@@ -200,9 +200,15 @@ class PipUiDelegate(
     /** Временно скрывает PiP-стек или оверлей камеры перед показом диалогов/пикеров. */
     fun hidePipForModal() {
         cancelPendingPipJobs()
-        if (modalHideDepth == 0 && pipStackVisible) {
-            captureSnapshot()
-            modalHidPip = hideActivePipLayer()
+        if (modalHideDepth == 0) {
+            val wasVisible = pipStackVisible
+            if (wasVisible) {
+                captureSnapshot()
+            }
+            // Даже если pipStackVisible == false (холодный старт после обновления/перезапуска процесса),
+            // в системе уже может жить окно PiP от прошлой сессии — скрываем его явно.
+            val hid = hideActivePipLayer()
+            modalHidPip = wasVisible && hid
         }
         modalHideDepth++
     }

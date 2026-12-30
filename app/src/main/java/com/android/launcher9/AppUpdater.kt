@@ -1,12 +1,13 @@
 package com.android.launcher9
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.FileProvider
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -27,15 +28,14 @@ import java.util.Locale
 
 /**
  * Автообновление Launcher9 через GitHub Releases (`shlyahten/open-fyt-launcher`).
- * Без сторонних зависимостей: `HttpURLConnection` + `org.json` + `FileProvider`.
- * Перед запуском системного установщика проверяются `packageName` и SHA-256 подписи APK.
+ * Без сторонних зависимостей: `HttpURLConnection` + `org.json` + `PackageInstaller.Session`.
+ * Перед установкой проверяются `packageName` и SHA-256 подписи APK.
  */
 object AppUpdater {
 
     private const val TAG = "AppUpdater"
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/shlyahten/open-fyt-launcher/releases/latest"
-    private const val FILE_PROVIDER_AUTHORITY = "com.android.launcher9.fileprovider"
     private const val PREFS = "launcher9_updater"
     private const val KEY_AUTO_UPDATE = "auto_update_enabled"
     private const val KEY_LAST_CHECK_MS = "last_check_ms"
@@ -255,8 +255,12 @@ object AppUpdater {
                 UiUtils.toast(activity, verifyErr)
                 return@launch
             }
-            if (!activity.isFinishing && !activity.isDestroyed) {
-                launchInstaller(activity, targetApk)
+            val installErr = withContext(Dispatchers.IO) {
+                commitPackageInstallerSession(appCtx, targetApk)
+            }
+            if (installErr != null) {
+                runCatching { targetApk.delete() }
+                UiUtils.toast(activity, activity.getString(R.string.update_error_fmt, installErr))
             }
         }
     }
@@ -395,17 +399,38 @@ object AppUpdater {
         return digests
     }
 
-    private fun launchInstaller(activity: AppCompatActivity, apkFile: File) {
-        runCatching {
-            val uri = FileProvider.getUriForFile(activity, FILE_PROVIDER_AUTHORITY, apkFile)
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    private fun commitPackageInstallerSession(context: Context, apkFile: File): String? {
+        val installer = context.packageManager.packageInstaller
+        var sessionId = -1
+        return try {
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                setAppPackageName(context.packageName)
+                setSize(apkFile.length())
             }
-            activity.startActivity(intent)
-        }.onFailure {
-            Log.w(TAG, "Failed to launch installer", it)
-            UiUtils.toast(activity, activity.getString(R.string.update_error_fmt, it.message ?: "install"))
+            sessionId = installer.createSession(params)
+            installer.openSession(sessionId).use { session ->
+                apkFile.inputStream().use { input ->
+                    session.openWrite("base.apk", 0L, apkFile.length()).use { out ->
+                        input.copyTo(out, bufferSize = 32 * 1024)
+                        session.fsync(out)
+                    }
+                }
+                val callbackIntent = Intent(context, UpdateInstallReceiver::class.java)
+                val piFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                } else {
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                }
+                val pending = PendingIntent.getBroadcast(context, sessionId, callbackIntent, piFlags)
+                session.commit(pending.intentSender)
+            }
+            null
+        } catch (t: Throwable) {
+            if (sessionId >= 0) {
+                runCatching { installer.abandonSession(sessionId) }
+            }
+            Log.w(TAG, "PackageInstaller session failed", t)
+            t.message ?: t.javaClass.simpleName
         }
     }
 }
