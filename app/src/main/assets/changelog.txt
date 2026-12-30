@@ -1,2 +1,1 @@
-• guard archive.signingInfo behind API 28 check in AppUpdater
-• read APK signatures via GET_SIGNING_CERTIFICATES | GET_SIGNATURES on Android 10 (API 29)
+• suppress auto-PiP while modal dialogs (changelog/onboarding/update) are open
